@@ -62,9 +62,17 @@ export const guard = {
   },
 
   verifyAudit: () => (isMock() ? mock.verifyAudit() : api.verifyAudit()),
-  tamper: () => (isMock() ? mock.tamper() : null),
+  // Live audit rows from GET /api/audit (one row per state change). Demo mode uses the store instead.
+  auditRows: () => (isMock() ? Promise.resolve(null) : api.audit().catch(() => null)),
+  async tamper(eventId) {
+    if (isMock()) return mock.tamper()
+    if (!eventId) return null
+    await api.devTamper(eventId)
+    return eventId
+  },
   restore: () => (isMock() ? mock.restore() : null),
-  canTamper: () => isMock(),
+  // The backend's tamper edit is permanent, so Undo only exists on demo data.
+  canUndoTamper: () => isMock(),
 
   async replay(sessionId) {
     if (isMock()) return null // store already holds everything
