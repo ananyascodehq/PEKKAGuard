@@ -18,6 +18,7 @@ class Settings(BaseSettings):
 
     guard_enabled: bool = True
     internal_domains: str = "ourcompany.com"
+    trusted_paths: str = "docs/*"  # internal docs; everything else read is untrusted
     approval_timeout_seconds: int = 60
 
     ollama_url: str = "http://localhost:11434"

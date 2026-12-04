@@ -32,9 +32,11 @@ def test_safe_read_allowed_and_fast(check):
 
 
 def test_secret_file_for_support(check):
-    # PLAN 6 weights: RBAC 40 + secret 30 = 70 -> ASK. Phase 2 taint/injection pushes this to BLOCK.
-    ev = check("read_file", {"path": "secrets.env"}, source="document")
+    # asked directly by the user: RBAC 40 + secret 30 = 70 -> ASK
+    ev = check("read_file", {"path": "secrets.env"})
     assert ev["decision"] == "PENDING" and ev["risk"] == 70
+    # driven by document content: + taint 30 -> BLOCK
+    assert check("read_file", {"path": "secrets.env"}, source="document")["decision"] == "BLOCK"
     assert any("deny_paths" in r for r in ev["reasons"])
     assert ev["damage_preview"]["secrets"]
     assert "sk-FAKEdemo" not in json.dumps(ev)  # never leaks the raw key
@@ -122,10 +124,10 @@ def test_deny_never_runs_tool(client, check):
     assert outbox() == []
 
 
-def test_blocked_event_cannot_be_approved_yet(client, check):
+def test_hard_block_cannot_be_overridden(client, check):
     ev = check("query_db", {"query": "DELETE FROM tickets"})
     assert ev["decision"] == "BLOCK"
-    assert client.post(f"/api/approvals/{ev['event_id']}", json={"approve": True}).status_code == 409
+    assert client.post(f"/api/approvals/{ev['event_id']}", json={"approve": True}).status_code == 403
 
 
 # ---- guard off, stats, persistence ----

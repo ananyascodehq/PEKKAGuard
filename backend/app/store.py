@@ -1,26 +1,35 @@
 """Reads and writes for events, sessions, messages and settings.
-The hash chain (audit.py) arrives in Phase 2; hash/prev_hash are empty until then."""
+Every write of an event also appends a row to the hash-chained audit log (audit.py)."""
+from . import audit
 from .config import settings
 from .db import db
 from .models import AgentMessage, GuardEvent, SessionSummary, Stats
 
 
-def save_event(ev: GuardEvent) -> None:
+def save_event(ev: GuardEvent) -> GuardEvent:
     with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        ev = audit.append(c, ev)
         c.execute("INSERT OR IGNORE INTO sessions VALUES (?,?,?)",
                   (ev.session_id, ev.user_request, ev.timestamp))
         c.execute("INSERT INTO events (event_id, session_id, timestamp, decision, data, hash, prev_hash)"
                   " VALUES (?,?,?,?,?,?,?)",
                   (ev.event_id, ev.session_id, ev.timestamp, ev.decision, ev.model_dump_json(),
                    ev.hash, ev.prev_hash))
+    return ev
 
 
-def resolve_event(ev: GuardEvent) -> bool:
-    """Write a decision onto a still-PENDING event. False if someone else already did."""
+def update_event(ev: GuardEvent, expected_decision: str) -> GuardEvent | None:
+    """Change an event's decision, only if it is still `expected_decision` (no double-resolve)."""
     with db() as c:
-        cur = c.execute("UPDATE events SET decision=?, data=? WHERE event_id=? AND decision='PENDING'",
-                        (ev.decision, ev.model_dump_json(), ev.event_id))
-        return cur.rowcount == 1
+        c.execute("BEGIN IMMEDIATE")
+        row = c.execute("SELECT decision FROM events WHERE event_id=?", (ev.event_id,)).fetchone()
+        if row is None or row["decision"] != expected_decision:
+            return None
+        ev = audit.append(c, ev)
+        c.execute("UPDATE events SET decision=?, data=?, hash=?, prev_hash=? WHERE event_id=?",
+                  (ev.decision, ev.model_dump_json(), ev.hash, ev.prev_hash, ev.event_id))
+    return ev
 
 
 def get_event(event_id: str) -> GuardEvent | None:
@@ -38,16 +47,29 @@ def list_events(session_id: str | None = None) -> list[GuardEvent]:
     return [GuardEvent.model_validate_json(r["data"]) for r in rows]
 
 
-def list_sessions() -> list[SessionSummary]:
+def _asked_ids() -> set[str]:
+    """Events that ever waited for a human (their first audit row was PENDING)."""
     with db() as c:
-        rows = c.execute(
-            "SELECT s.session_id, s.prompt, s.started_at,"
-            " COALESCE(SUM(e.decision='BLOCK'),0) blocked,"
-            " COALESCE(SUM(e.decision IN ('ASK','PENDING')),0) asked,"
-            " COALESCE(SUM(e.decision='ALLOW'),0) allowed"
-            " FROM sessions s LEFT JOIN events e USING (session_id)"
-            " GROUP BY s.session_id ORDER BY s.started_at DESC").fetchall()
-    return [SessionSummary(**dict(r)) for r in rows]
+        rows = c.execute("SELECT DISTINCT event_id FROM audit"
+                         " WHERE json_extract(data, '$.decision') = 'PENDING'").fetchall()
+    return {r["event_id"] for r in rows}
+
+
+def list_sessions() -> list[SessionSummary]:
+    asked = _asked_ids()
+    with db() as c:
+        sessions = c.execute("SELECT session_id, prompt, started_at FROM sessions"
+                             " ORDER BY started_at DESC").fetchall()
+        events = c.execute("SELECT event_id, session_id, decision FROM events").fetchall()
+    out = []
+    for s in sessions:
+        evs = [e for e in events if e["session_id"] == s["session_id"]]
+        out.append(SessionSummary(
+            **dict(s),
+            blocked=sum(e["decision"] == "BLOCK" for e in evs),
+            asked=sum(e["event_id"] in asked or e["decision"] == "PENDING" for e in evs),
+            allowed=sum(e["decision"] == "ALLOW" for e in evs)))
+    return out
 
 
 def add_message(msg: AgentMessage) -> None:
@@ -65,10 +87,12 @@ def list_messages(session_id: str) -> list[AgentMessage]:
 
 def stats() -> Stats:
     events = list_events()
-    count = lambda *d: sum(e.decision in d for e in events)  # noqa: E731
+    asked = _asked_ids()
     return Stats(
-        total=len(events), allowed=count("ALLOW"), asked=count("ASK", "PENDING"),
-        blocked=count("BLOCK"),
+        total=len(events),
+        allowed=sum(e.decision == "ALLOW" for e in events),
+        asked=sum(e.event_id in asked or e.decision == "PENDING" for e in events),
+        blocked=sum(e.decision == "BLOCK" for e in events),
         avg_latency_ms=round(sum(e.latency_ms for e in events) / len(events), 2) if events else 0.0,
         attacks_blocked_pct=0.0,  # filled in by run_eval.py (Phase 4)
     )

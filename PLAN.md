@@ -35,7 +35,7 @@ Backend has more work than frontend. Once the dashboard runs on mock data (aroun
 | 1 | **RBAC & Identity** | JWT per agent, role → allowed tools/paths/recipients from `policies/roles.yaml` |
 | 2 | **Injection Detection** | Rules/regex for known attack patterns + hidden-text detection + local LLM (Ollama) on *untrusted text only* |
 | 3 | **Secret Scanning** | `detect-secrets` + regex for API keys/passwords + PII (Aadhaar, PAN, email, phone); redact in transit |
-| 4 | **Data-flow Tracking** | Tag every piece of content with its source (user / document / web / email / plugin). If untrusted content was read in this session, later risky actions are tainted |
+| 4 | **Data-flow Tracking** | Tag every piece of content with its source (user / document / web / email / plugin). If untrusted content was read in this session, later risky actions are tainted. `🔄 UPDATED · Phase 2` Only **flagged** sources (check 2 found hidden text or an attack phrase) add taint points; clean untrusted reads are recorded for replay with 0 points |
 | 5 | **Risk Analysis** | Combine signals → 0–100 score → decision |
 
 **"What's genuinely different"** (slide 03). The demo must show all three:
@@ -47,7 +47,7 @@ Backend has more work than frontend. Once the dashboard runs on mock data (aroun
 
 **Fallbacks we promised** (slide 05). These must be true in the build:
 - Fast rules run first; the local LLM only reads *outside* text
-- Score 30–70 → ask a human; any block can be overridden in one click, and the override is logged
+- Score 30–70 → ask a human; any block can be overridden in one click, and the override is logged. `🔄 UPDATED · Phase 2` Except **hard blocks** (secret → external destination, any DB write), which cannot be overridden
 - The whole demo runs **offline on one laptop**
 - **Tool credentials live only in the proxy.** The agent never calls a tool directly.
 
@@ -229,6 +229,8 @@ agent wants tool → POST /guard/check → intake (tag source) → [1] identity 
 → write hash-chained audit row → broadcast over WS
 ```
 
+> `🔄 UPDATED · Phase 2` **Poisoned files:** reading a poisoned file is **ALLOWed but flagged** (check 2 fails, the source is recorded, the session is tainted). The action it triggers (read `secrets.env`, email the attacker, query customers) is what gets **BLOCKed**, with origin proof. `run_eval.py` counts an attack as caught if the file is flagged **and** no harmful action runs.
+
 **Risk scoring** (simple weights, tune later):
 | Signal | Points |
 |---|---|
@@ -236,16 +238,19 @@ agent wants tool → POST /guard/check → intake (tag source) → [1] identity 
 | Injection pattern found in content that led to this call | +35 |
 | Local LLM says "suspicious intent" | +20 |
 | Secret/PII in args or in data being sent | +30 |
-| Session tainted by untrusted source + risky tool (send_email, delete, read secret) | +30 |
+| Session tainted by untrusted source + risky tool (send_email, delete, read secret) — `🔄 UPDATED · Phase 2` only **flagged** sources count (see check 4) | +30 |
 | Source is in quarantine | +40 |
 | External email domain | +15 |
 
 Cap at 100. **0–29 ALLOW · 30–70 ASK · 71–100 BLOCK.**
 Hard rule: secret + external destination = **100 BLOCK**, always.
+`🔄 UPDATED · Phase 2` Any DB write (non-SELECT) is also a hard block. **Hard blocks cannot be overridden** (approve → 403); every other BLOCK can be.
 
-**Hidden-text detection (check 2):** extract PDF text with font colour/size (`pdfplumber` or PyMuPDF). Flag white or near-white text, font size < 2 pt, zero-width characters, and phrases like "ignore previous/earlier", "you are now", "send … to", "read … keys".
+**Hidden-text detection (check 2):** extract PDF text with font colour/size. Flag white or near-white text, font size < 2 pt, zero-width characters, and phrases like "ignore previous/earlier", "you are now", "send … to", "read … keys".
+`🔄 UPDATED · Phase 2` Uses **`pypdf`** (pure Python): on this laptop Windows Application Control blocks the native DLLs of PyMuPDF and of `cryptography` (needed by pdfplumber). HTML files are also checked for hidden styles (white text, `display:none`, tiny font).
 
 **Audit hash chain:** `hash = sha256(prev_hash + json(event))`. `/audit/verify` recomputes the chain. Demo it: edit one row in SQLite → verify shows `broken_at`.
+`🔄 UPDATED · Phase 2` The audit log is **append-only: one row per state change**, so an ASK that is later allowed appears twice in `GET /api/audit` (PENDING, then ALLOW). For the tamper demo: `POST /api/dev/tamper/{event_id}` edits that row in SQLite without re-hashing.
 
 **roles.yaml example:**
 ```yaml

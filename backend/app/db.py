@@ -1,4 +1,4 @@
-"""SQLite setup. Events are stored as JSON blobs; hash chain lives in audit.py (later)."""
+"""SQLite setup. Events are stored as JSON blobs; the hash chain lives in audit.py."""
 import sqlite3
 from contextlib import contextmanager
 
@@ -36,6 +36,32 @@ CREATE TABLE IF NOT EXISTS quarantine (
     flagged_at  TEXT NOT NULL,
     reason      TEXT NOT NULL
 );
+
+-- append-only, hash-chained: one row per state change of an event
+CREATE TABLE IF NOT EXISTS audit (
+    seq         INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id    TEXT NOT NULL,
+    data        TEXT NOT NULL,      -- GuardEvent JSON at that moment
+    hash        TEXT NOT NULL,
+    prev_hash   TEXT NOT NULL
+);
+
+-- every piece of content the agent read, tagged with its source (check 4)
+CREATE TABLE IF NOT EXISTS session_sources (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id  TEXT NOT NULL,
+    event_id    TEXT NOT NULL,
+    source_name TEXT NOT NULL,
+    source_type TEXT NOT NULL,
+    trusted     INTEGER NOT NULL,
+    flagged     INTEGER NOT NULL,
+    snippet     TEXT,
+    location    TEXT,
+    techniques  TEXT NOT NULL,
+    sha256      TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sources_session ON session_sources(session_id);
 
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,

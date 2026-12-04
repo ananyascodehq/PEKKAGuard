@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .db import init_db
+from .guard import secrets_pii
 from .tools import db as company_db
 from .routers import agent, approvals, auth, dev, events, guard, misc
 from .ws import broadcaster
@@ -14,6 +15,7 @@ from .ws import broadcaster
 async def lifespan(_: FastAPI):
     init_db()
     company_db.seed()
+    secrets_pii.find_secrets("warmup_token=abcdef123456")  # load detect-secrets plugins now, not on the first call
     yield
 
 
