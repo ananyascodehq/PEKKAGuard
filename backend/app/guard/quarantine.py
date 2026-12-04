@@ -9,7 +9,7 @@ from ..db import db
 from ..models import Origin, QuarantineEntry
 
 QUARANTINE_POINTS = 40
-EMAIL = re.compile(r"[\w.+-]+@([\w-]+(?:\.[\w-]+)+)")
+EMAIL = re.compile(r"[\w.+-]{1,64}@([\w-]{1,63}(?:\.[\w-]{1,63}){1,8})")
 
 
 def _internal() -> set[str]:

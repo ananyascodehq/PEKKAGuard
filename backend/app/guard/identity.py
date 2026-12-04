@@ -10,6 +10,7 @@ import yaml
 from ..config import settings
 from ..tools import db, email, files
 from ..tools.errors import ToolError
+from . import secrets_pii
 from .context import Context, Identity
 
 RBAC_POINTS = 40
@@ -66,7 +67,7 @@ def path_violation(path: str, policy: dict) -> str | None:
 
 
 def domain_of(address: str) -> str:
-    return address.rsplit("@", 1)[-1].strip(" >").lower() if "@" in address else ""
+    return address.rsplit("@", 1)[-1].lower() if "@" in address else ""
 
 
 def check(ctx: Context) -> tuple[bool, int, str]:
@@ -85,7 +86,13 @@ def check(ctx: Context) -> tuple[bool, int, str]:
     elif tool == "send_email":
         domains = [d.lower() for d in policy.get("email_domains", [])]
         internal = [d.strip().lower() for d in settings.internal_domains.split(",")]
-        for addr in email.recipients(args):
+        try:
+            addresses = email.recipients(args)
+        except ToolError as exc:
+            addresses = []
+            violations.append(str(exc))
+            ctx.hard_block = f"Rejected recipient: {secrets_pii.redact(str(exc))}"
+        for addr in addresses:
             domain = domain_of(addr)
             if domain not in internal:
                 external.append(addr)
@@ -107,6 +114,7 @@ def check(ctx: Context) -> tuple[bool, int, str]:
                                for t in sorted(tables - set(allowed))]
 
     score = 0
+    violations = [secrets_pii.redact(v) for v in violations]
     if violations:
         score += RBAC_POINTS
         ctx.signal("rbac", RBAC_POINTS, f"Not allowed for role {role}: {'; '.join(violations)}")

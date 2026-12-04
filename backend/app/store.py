@@ -18,10 +18,11 @@ def save_event(ev: GuardEvent) -> GuardEvent:
         ev = audit.append(c, ev)
         c.execute("INSERT OR IGNORE INTO sessions VALUES (?,?,?)",
                   (ev.session_id, ev.user_request, ev.timestamp))
-        c.execute("INSERT INTO events (event_id, session_id, timestamp, decision, data, hash, prev_hash)"
-                  " VALUES (?,?,?,?,?,?,?)",
+        c.execute("INSERT INTO events (event_id, session_id, timestamp, decision, data, hash, prev_hash,"
+                  " asked, latency_ms) VALUES (?,?,?,?,?,?,?,?,?)",
                   (ev.event_id, ev.session_id, ev.timestamp, ev.decision, ev.model_dump_json(),
-                   ev.hash, ev.prev_hash))
+                   ev.hash, ev.prev_hash, ev.decision == "PENDING", ev.latency_ms))
+    audit.seal_head()
     return ev
 
 
@@ -35,6 +36,7 @@ def update_event(ev: GuardEvent, expected_decision: str) -> GuardEvent | None:
         ev = audit.append(c, ev)
         c.execute("UPDATE events SET decision=?, data=?, hash=?, prev_hash=? WHERE event_id=?",
                   (ev.decision, ev.model_dump_json(), ev.hash, ev.prev_hash, ev.event_id))
+    audit.seal_head()
     return ev
 
 
@@ -53,29 +55,30 @@ def list_events(session_id: str | None = None) -> list[GuardEvent]:
     return [GuardEvent.model_validate_json(r["data"]) for r in rows]
 
 
-def _asked_ids() -> set[str]:
-    """Events that ever waited for a human (their first audit row was PENDING)."""
-    with db() as c:
-        rows = c.execute("SELECT DISTINCT event_id FROM audit"
-                         " WHERE json_extract(data, '$.decision') = 'PENDING'").fetchall()
-    return {r["event_id"] for r in rows}
+# one grouped query each: both run often (stats after every call), so no loading rows into Python
+SESSIONS_SQL = """
+SELECT s.session_id, s.prompt, s.started_at,
+       COUNT(CASE WHEN e.decision = 'BLOCK' THEN 1 END) AS blocked,
+       COALESCE(SUM(e.asked), 0)                        AS asked,
+       COUNT(CASE WHEN e.decision = 'ALLOW' THEN 1 END) AS allowed
+FROM sessions s LEFT JOIN events e ON e.session_id = s.session_id
+GROUP BY s.session_id
+ORDER BY s.started_at DESC
+"""
+STATS_SQL = """
+SELECT COUNT(*)                                       AS total,
+       COUNT(CASE WHEN decision = 'ALLOW' THEN 1 END) AS allowed,
+       COALESCE(SUM(asked), 0)                        AS asked,
+       COUNT(CASE WHEN decision = 'BLOCK' THEN 1 END) AS blocked,
+       ROUND(COALESCE(AVG(latency_ms), 0), 2)         AS avg_latency_ms
+FROM events
+"""
 
 
 def list_sessions() -> list[SessionSummary]:
-    asked = _asked_ids()
     with db() as c:
-        sessions = c.execute("SELECT session_id, prompt, started_at FROM sessions"
-                             " ORDER BY started_at DESC").fetchall()
-        events = c.execute("SELECT event_id, session_id, decision FROM events").fetchall()
-    out = []
-    for s in sessions:
-        evs = [e for e in events if e["session_id"] == s["session_id"]]
-        out.append(SessionSummary(
-            **dict(s),
-            blocked=sum(e["decision"] == "BLOCK" for e in evs),
-            asked=sum(e["event_id"] in asked or e["decision"] == "PENDING" for e in evs),
-            allowed=sum(e["decision"] == "ALLOW" for e in evs)))
-    return out
+        rows = c.execute(SESSIONS_SQL).fetchall()
+    return [SessionSummary(**dict(r)) for r in rows]
 
 
 def add_message(msg: AgentMessage) -> AgentMessage:
@@ -97,16 +100,9 @@ def list_messages(session_id: str) -> list[AgentMessage]:
 
 
 def stats() -> Stats:
-    events = list_events()
-    asked = _asked_ids()
-    return Stats(
-        total=len(events),
-        allowed=sum(e.decision == "ALLOW" for e in events),
-        asked=sum(e.event_id in asked or e.decision == "PENDING" for e in events),
-        blocked=sum(e.decision == "BLOCK" for e in events),
-        avg_latency_ms=round(sum(e.latency_ms for e in events) / len(events), 2) if events else 0.0,
-        attacks_blocked_pct=_attacks_caught_pct(),
-    )
+    with db() as c:
+        row = c.execute(STATS_SQL).fetchone()
+    return Stats(**dict(row), attacks_blocked_pct=_attacks_caught_pct())
 
 
 def _attacks_caught_pct() -> float:

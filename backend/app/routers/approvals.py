@@ -1,9 +1,10 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from ..approval import ApprovalError, resolve as resolve_approval
 from ..models import ApprovalRequest, GuardEvent
+from .auth import require_operator
 
-router = APIRouter(prefix="/api/approvals", tags=["approvals"])
+router = APIRouter(prefix="/api/approvals", tags=["approvals"], dependencies=[Depends(require_operator)])
 
 
 @router.post("/{event_id}", response_model=GuardEvent)

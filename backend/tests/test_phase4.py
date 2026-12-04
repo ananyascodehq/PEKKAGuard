@@ -1,6 +1,7 @@
 """Phase 4: contract additions (guard_off, overridable, guard/system messages, quarantine and
 outbox WS messages) and the evaluation (results file, /api/stats, /eval page)."""
 import hashlib
+import hmac
 import json
 import sqlite3
 
@@ -52,11 +53,11 @@ def test_overridable_only_where_a_human_may_allow(client, check, auth):
 
 
 def test_old_audit_rows_still_verify(client, check):
-    """Rows sealed before guard_off/overridable existed must keep their hashes."""
+    """Fields added later are left out of the hash while they hold their default."""
     ev = GuardEvent.model_validate(check("read_file", {"path": "docs/support_guide.txt"}))
     legacy = ev.model_dump(mode="json", exclude={"hash", "prev_hash", "guard_off", "overridable"})
-    legacy_hash = hashlib.sha256((ev.prev_hash + json.dumps(
-        legacy, sort_keys=True, separators=(",", ":"), ensure_ascii=False)).encode()).hexdigest()
+    legacy_hash = hmac.new(audit._key(), (ev.prev_hash + json.dumps(
+        legacy, sort_keys=True, separators=(",", ":"), ensure_ascii=False)).encode(), hashlib.sha256).hexdigest()
     assert audit.chain_hash(ev.prev_hash, ev) == legacy_hash
     assert "guard_off" in audit.canonical(ev.model_copy(update={"guard_off": True}))
     assert client.get("/api/audit/verify").json()["valid"] is True

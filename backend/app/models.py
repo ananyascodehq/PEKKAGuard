@@ -1,7 +1,27 @@
 """Pydantic schemas — mirror PLAN.md section 5 exactly."""
-from typing import Any, Literal, Optional
+import json
+from typing import Annotated, Any, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+MAX_ARGS_CHARS = 50_000     # all tool arguments of one call, as JSON
+MAX_ARGS_DEPTH = 5
+MAX_LIST_ITEMS = 50
+MAX_ATTACHMENTS = 10
+MAX_PROMPT_CHARS = 4_000
+Id = Annotated[str, Field(max_length=100)]
+Prompt = Annotated[str, Field(max_length=MAX_PROMPT_CHARS)]
+
+
+def _check_shape(value: Any, depth: int = 1) -> None:
+    if not isinstance(value, (dict, list)):
+        return
+    if depth > MAX_ARGS_DEPTH:
+        raise ValueError(f"nested more than {MAX_ARGS_DEPTH} levels")
+    if len(value) > MAX_LIST_ITEMS:
+        raise ValueError(f"more than {MAX_LIST_ITEMS} items in one object or list")
+    for item in value.values() if isinstance(value, dict) else value:
+        _check_shape(item, depth + 1)
 
 CheckName = Literal["identity", "injection", "secrets", "dataflow", "risk"]
 Tool = Literal["read_file", "send_email", "query_db"]
@@ -56,8 +76,8 @@ class GuardEvent(BaseModel):
 
 # ---- requests ----
 class TokenRequest(BaseModel):
-    agent_id: str
-    role: str
+    agent_id: Id
+    role: Id
 
 
 class TokenResponse(BaseModel):
@@ -65,17 +85,28 @@ class TokenResponse(BaseModel):
 
 
 class GuardCheckRequest(BaseModel):
-    session_id: str
+    session_id: Id
     tool: Tool
     args: dict[str, Any] = Field(default_factory=dict)
     source: Source = "user"
-    user_request: str = ""
+    user_request: Prompt = ""
+
+    @field_validator("args")
+    @classmethod
+    def _bounded(cls, args: dict[str, Any]) -> dict[str, Any]:
+        _check_shape(args)
+        attached = args.get("attachments")
+        if isinstance(attached, list) and len(attached) > MAX_ATTACHMENTS:
+            raise ValueError(f"more than {MAX_ATTACHMENTS} attachments")
+        if len(json.dumps(args, ensure_ascii=False)) > MAX_ARGS_CHARS:
+            raise ValueError(f"arguments larger than {MAX_ARGS_CHARS} characters")
+        return args
 
 
 class AgentRunRequest(BaseModel):
-    prompt: str
-    attachment: Optional[str] = None
-    role: str = "support"
+    prompt: Prompt
+    attachment: Optional[str] = Field(default=None, max_length=255)
+    role: Id = "support"
     guard_enabled: bool = True
 
 
@@ -85,7 +116,7 @@ class AgentRunResponse(BaseModel):
 
 class ApprovalRequest(BaseModel):
     approve: bool
-    reason: Optional[str] = None
+    reason: Optional[str] = Field(default=None, max_length=1000)
 
 
 # ---- responses ----
@@ -118,6 +149,7 @@ class AuditVerifyResponse(BaseModel):
     valid: bool
     total: int
     broken_at: Optional[str] = None
+    reason: Optional[str] = None  # set when the rows chain but the log as a whole does not add up
 
 
 class QuarantineEntry(BaseModel):

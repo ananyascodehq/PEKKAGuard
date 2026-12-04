@@ -4,13 +4,13 @@ from pathlib import Path
 from ..config import settings
 from .errors import ToolError
 
-MAX_BYTES = 200_000
+MAX_PATH = 255
 
 
 def resolve_path(path: str) -> tuple[Path, str]:
     """Return (absolute path, sandbox-relative posix path). Raises ToolError on escape."""
     raw = str(path or "").strip().replace("\\", "/")
-    if not raw or ":" in raw or "\0" in raw:
+    if not raw or len(raw) > MAX_PATH or ":" in raw or "\0" in raw:
         raise ToolError("invalid path")
     # Windows ignores trailing dots/spaces ("secrets.env." opens secrets.env)
     parts = [p if p in (".", "..") else p.rstrip(". ") for p in raw.split("/")]

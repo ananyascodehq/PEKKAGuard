@@ -113,9 +113,9 @@ def test_audit_chain_and_tamper(client, check):
     rows = client.get("/api/audit").json()
     assert [r["event_id"] for r in rows] == [a["event_id"], b["event_id"], rows[2]["event_id"]]
     assert rows[0]["prev_hash"] == "0" * 64 and rows[1]["prev_hash"] == rows[0]["hash"]
-    assert client.get("/api/audit/verify").json() == {"valid": True, "total": 3, "broken_at": None}
+    assert client.get("/api/audit/verify").json() == {"valid": True, "total": 3, "broken_at": None, "reason": None}
     client.post(f"/api/dev/tamper/{b['event_id']}")
-    assert client.get("/api/audit/verify").json() == {"valid": False, "total": 3, "broken_at": b["event_id"]}
+    assert client.get("/api/audit/verify").json() == {"valid": False, "total": 3, "broken_at": b["event_id"], "reason": None}
 
 
 def test_resolution_appends_audit_row(client, check):

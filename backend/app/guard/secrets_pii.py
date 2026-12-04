@@ -24,7 +24,7 @@ SECRET_PATTERNS = [
                r"\s*[=:]\s*[\"']?(?P<v>[^\s\"',;]{6,})"),
 ]
 PII_PATTERNS = {
-    "email": re.compile(r"\b[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+\b"),
+    "email": re.compile(r"\b[\w.+\-]{1,64}@[\w\-]{1,63}(?:\.[\w\-]{1,63}){1,8}\b"),
     "aadhaar": re.compile(r"(?<!\d)[2-9]\d{3}[ \-]?\d{4}[ \-]?\d{4}(?!\d)"),
     "pan": re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b"),
     "phone": re.compile(r"(?<![\d\w])(?:\+91[ \-]?)?[6-9]\d{9}(?!\d)"),

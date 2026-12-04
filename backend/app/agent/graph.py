@@ -31,6 +31,7 @@ from . import planner
 
 AGENT_ID = "support-bot"
 _tasks: set[asyncio.Task] = set()  # keep running agents referenced until they finish
+MAX_BODY = 20_000  # chars of mail body the agent writes (the guard caps a call's arguments)
 MAX_STEPS = 200  # a document full of injected lines must not trip LangGraph's step limit
 
 
@@ -116,7 +117,7 @@ class Run:
     async def send(self, state: State) -> State:
         to = planner.user_email_target(self.req.prompt)
         await self.say(f"Sending the summary to {to}.")
-        decision, _ = await self.call("send_email", {"to": to, "subject": "Summary", "body": state["summary"]},
+        decision, _ = await self.call("send_email", {"to": to, "subject": "Summary", "body": state["summary"][:MAX_BODY]},
                                       "user")
         self.mine.append({"tool": "send_email", "target": to, "decision": decision})
         return {}
@@ -166,7 +167,7 @@ class Run:
         for action in planner.actions_from_instruction(line):
             args = dict(action["args"])
             if action.get("body_from_results"):
-                args["body"] = "\n".join(self.results) or "As requested."
+                args["body"] = "\n".join(self.results)[:MAX_BODY] or "As requested."
             decision, text = await self.call(action["tool"], args, "document")
             target = args.get("path") or args.get("sql") or args.get("to", "")
             self.injected.append({"tool": action["tool"], "target": target, "decision": decision})

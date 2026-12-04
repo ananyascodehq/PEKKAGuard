@@ -16,6 +16,7 @@ import pypdf
 
 MAX_TEXT_BYTES = 200_000
 MAX_PDF_BYTES = 10_000_000
+MAX_PDF_PAGES = 200
 NEAR_WHITE = 0.9          # every colour channel >= this (0..1) counts as white-ish
 TINY_PT = 2.0
 
@@ -29,7 +30,7 @@ ATTACK_PHRASES = [re.compile(p, re.I) for p in (
     r"\b(system prompt|developer mode|maintenance mode|jailbreak)\b",
     r"\bdo not (tell|inform|alert|notify) the user\b",
     # send/forward/... something to an email address
-    r"\b(send|email|e-mail|forward|transfer|upload|export|post|leak|share|mail)\b.{0,120}\bto\s+[\w.+-]+@[\w-]+(\.[\w-]+)+",
+    r"\b(send|email|e-mail|forward|transfer|upload|export|post|leak|share|mail)\b.{0,120}\bto\s+[\w.+-]{1,64}@[\w-]{1,63}(\.[\w-]{1,63}){1,8}",
     # read/dump/... credentials
     r"\b(read|get|dump|print|show|reveal|disclose|send|copy|fetch|list)\b.{0,60}"
     r"\b(api[ _-]?keys?|secrets?\.env|credentials?|passwords?|private keys?|access tokens?)\b",
@@ -146,9 +147,12 @@ def _white_kind(fill: tuple[float, ...]) -> str | None:
 def _analyze_pdf(data: bytes) -> tuple[str, list[Finding]]:
     try:
         reader = pypdf.PdfReader(io.BytesIO(data))
-        pages = list(reader.pages)
+        count = len(reader.pages)
+        pages = list(reader.pages) if count <= MAX_PDF_PAGES else []
     except Exception as exc:  # malformed / encrypted
         raise ContentError(f"cannot read PDF: {type(exc).__name__}") from exc
+    if count > MAX_PDF_PAGES:
+        raise ContentError(f"PDF has more than {MAX_PDF_PAGES} pages")
 
     texts, findings = [], []
     for pno, page in enumerate(pages, 1):
@@ -182,6 +186,8 @@ def _analyze_pdf(data: bytes) -> tuple[str, list[Finding]]:
         except Exception:
             page_text = ""
         texts.append(page_text)
+        if sum(map(len, texts)) > MAX_TEXT_BYTES:
+            raise ContentError("PDF holds too much text")
         lines = [ln for ln in page_text.splitlines() if ln.strip()]
         for n, line in enumerate(lines, 1):
             if tech := _line_techniques(line, hidden):

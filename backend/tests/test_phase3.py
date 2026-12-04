@@ -158,13 +158,12 @@ def test_damage_preview_names_attacker_for_secret_read(check):
     assert any(s.startswith("OPENAI_API_KEY=sk-****") for s in dp["secrets"])
 
 
-def test_damage_preview_masks_rows_a_query_would_leak(check):
+def test_damage_preview_names_columns_without_running_the_query(check):
     ev = check("query_db", {"query": "SELECT * FROM customers"})
     assert ev["decision"] != "ALLOW"
     pii = ev["damage_preview"]["pii"]
-    assert "2 row(s) would be returned" in pii
-    assert {"pan: ****4F", "pan: ****8K"} <= set(pii)
-    assert not any("ABCDE1234F" in p for p in pii)
+    assert {"pan: column customers.pan", "aadhaar: column customers.aadhaar"} <= set(pii)
+    assert not any("ABCDE" in p or "****" in p for p in pii)  # no values: the query never ran
 
 
 def test_no_damage_preview_for_harmless_call(check):

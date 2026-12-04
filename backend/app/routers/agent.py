@@ -1,10 +1,11 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from ..agent import graph
 from ..guard.identity import load_policies
 from ..models import AgentRunRequest, AgentRunResponse
+from .auth import require_operator
 
-router = APIRouter(prefix="/api/agent", tags=["agent"])
+router = APIRouter(prefix="/api/agent", tags=["agent"], dependencies=[Depends(require_operator)])
 
 
 @router.post("/run", response_model=AgentRunResponse)

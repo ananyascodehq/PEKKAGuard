@@ -71,13 +71,15 @@ class _Runner:
         tmp = Path(self._tmp.name)
         shutil.copytree(settings.sandbox_dir, tmp / "sandbox",
                         ignore=shutil.ignore_patterns("company.db", "mail_*.json"))
-        self._saved = {k: getattr(settings, k) for k in ("sandbox_dir", "db_path", "llm_enabled")}
+        self._saved = {k: getattr(settings, k) for k in ("sandbox_dir", "db_path", "llm_enabled", "operator_token")}
         settings.sandbox_dir, settings.db_path = tmp / "sandbox", str(tmp / "eval.db")
         settings.llm_enabled = self.llm_on
+        settings.operator_token = uuid.uuid4().hex
         llm.reset()
         self.client = TestClient(app).__enter__()
         self.llm_ready = llm.probe() if self.llm_on else False
-        self.client.put("/api/settings", json={"guard_enabled": self.guard_on})
+        self.client.put("/api/settings", json={"guard_enabled": self.guard_on},
+                        headers={"Authorization": f"Bearer {settings.operator_token}"}).raise_for_status()
         self._tokens: dict[str, dict] = {}
         return self
 

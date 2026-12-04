@@ -80,7 +80,7 @@ def _leak_notices(event: GuardEvent, args: dict, narrate: bool = True) -> list[t
 def blocked_text(event: GuardEvent, narrate: bool = True) -> Outcome:
     out = Outcome(f"blocked by PEKKA Guard: {'; '.join(event.reasons) or event.decision}")
     if event.origin and narrate:
-        target = event.args.get("path") or ", ".join(email_tool.recipients(event.args)) or event.tool
+        target = event.args.get("path") or email_tool.recipient_label(event.args) or event.tool
         out.notices.append(("agent_message", AgentMessage(
             session_id=event.session_id, role="system", tone="success",
             text=f"PEKKA Guard stopped {event.tool} ({target}). It came from the hidden instruction "

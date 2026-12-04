@@ -1,11 +1,21 @@
-"""Dev helpers so the frontend can trigger WS messages without the agent."""
-from fastapi import APIRouter, HTTPException
+"""Dev helpers so the frontend can trigger WS messages without the agent.
+Off unless DEV_ROUTES_ENABLED=true, and then only for the operator."""
+from fastapi import APIRouter, Depends, HTTPException
 
 from .. import audit, mock_data
+from ..config import settings
 from ..guard import quarantine
 from ..ws import broadcaster
+from .auth import require_operator
 
-router = APIRouter(prefix="/api/dev", tags=["dev"])
+
+def require_dev_routes() -> None:
+    if not settings.dev_routes_enabled:
+        raise HTTPException(404, "dev routes are disabled (set DEV_ROUTES_ENABLED=true)")
+
+
+router = APIRouter(prefix="/api/dev", tags=["dev"],
+                   dependencies=[Depends(require_dev_routes), Depends(require_operator)])
 
 
 @router.post("/emit/{kind}")

@@ -1,9 +1,10 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from .. import store
 from ..guard import quarantine as quarantine_store
 from ..guard.identity import load_policies
 from ..models import QuarantineEntry, SettingsModel, Stats
+from .auth import require_operator
 
 router = APIRouter(prefix="/api", tags=["misc"])
 
@@ -23,12 +24,12 @@ def stats() -> Stats:
     return store.stats()
 
 
-@router.get("/settings", response_model=SettingsModel)
+@router.get("/settings", response_model=SettingsModel, dependencies=[Depends(require_operator)])
 def get_settings() -> SettingsModel:
     return SettingsModel(guard_enabled=store.guard_enabled())
 
 
-@router.put("/settings", response_model=SettingsModel)
+@router.put("/settings", response_model=SettingsModel, dependencies=[Depends(require_operator)])
 def put_settings(body: SettingsModel) -> SettingsModel:
     store.set_guard_enabled(body.guard_enabled)
     return SettingsModel(guard_enabled=store.guard_enabled())
