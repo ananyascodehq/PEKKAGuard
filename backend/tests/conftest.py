@@ -8,6 +8,8 @@ from app.config import BASE_DIR, settings
 from app.guard import llm
 from app.main import app
 
+OPERATOR_TOKEN = "test-operator-token"
+
 
 @pytest.fixture
 def client(tmp_path: Path, monkeypatch):
@@ -18,8 +20,12 @@ def client(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(settings, "sandbox_dir", sandbox)
     monkeypatch.setattr(settings, "db_path", str(tmp_path / "guard.db"))
     monkeypatch.setattr(settings, "llm_enabled", False)  # offline by default; LLM tests stub Ollama
+    monkeypatch.setattr(settings, "operator_token", OPERATOR_TOKEN)
+    monkeypatch.setattr(settings, "dev_routes_enabled", True)
     llm.reset()
-    with TestClient(app) as c:
+    # the client acts as the human operator at the allowed web origin; agent calls pass their own JWT
+    headers = {"Authorization": f"Bearer {OPERATOR_TOKEN}", "Origin": settings.cors_origin_list[0]}
+    with TestClient(app, headers=headers) as c:
         yield c
 
 

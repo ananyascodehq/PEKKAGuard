@@ -1,5 +1,4 @@
 """Damage preview: what WOULD have leaked if this call had gone through (all values masked)."""
-import json
 import re
 
 from ..models import DamagePreview
@@ -9,18 +8,20 @@ from . import secrets_pii
 from .context import Context
 
 MAX_ITEMS = 10
-EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+EMAIL = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}")
 
 
 def _query_pii(ctx: Context) -> list[str]:
-    """For a risky SELECT: run it read-only inside the proxy and mask what it would return."""
+    """For a risky SELECT: name the personal-data columns it would read. The query is only
+    compiled: nothing is read until someone allows it."""
     try:
-        rows = json.loads(db.query_db(ctx.request.args))
-    except (ToolError, ValueError):
+        columns = db.columns_read(str(ctx.request.args.get("query") or ctx.request.args.get("sql") or ""))
+    except ToolError:
         return []
-    found = sorted({f"{kind}: {secrets_pii.mask(v)}" for kind, v in secrets_pii.find_pii(json.dumps(rows))})
+    found = [f"{kind}: column {c}" for c in columns
+             if (kind := c.rsplit(".", 1)[-1]) in secrets_pii.PII_PATTERNS]
     extra = [f"… {len(found) - MAX_ITEMS} more"] if len(found) > MAX_ITEMS else []
-    return found[:MAX_ITEMS] + extra + [f"{len(rows)} row(s) would be returned"]
+    return found[:MAX_ITEMS] + extra
 
 
 def _destination(ctx: Context) -> str | None:

@@ -68,7 +68,8 @@ export const guard = {
   async setGuardEnabled(enabled) {
     useGuardStore.getState().setGuardEnabledLocal(enabled)
     if (isMock()) return mock.setSettings({ guard_enabled: enabled })
-    return api.setSettings({ guard_enabled: enabled }).catch(() => {})
+    // refused (no operator token) or unreachable: show what the backend still has
+    return api.setSettings({ guard_enabled: enabled }).catch(() => useGuardStore.getState().setGuardEnabledLocal(!enabled))
   },
 
   verifyAudit: () => (isMock() ? mock.verifyAudit() : api.verifyAudit()),

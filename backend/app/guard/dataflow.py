@@ -5,6 +5,7 @@ Also checks the cross-session quarantine (+40): known-bad documents and attacker
 from .. import intake
 from ..models import Origin
 from ..tools import email
+from ..tools.errors import ToolError
 from . import quarantine
 from .context import Context
 from .identity import domain_of
@@ -26,7 +27,11 @@ def _quarantine_hit(ctx: Context) -> tuple[str, dict] | None:
         if rec and (entry := quarantine.lookup(rec.sha256)):
             return f"Document {rec.source_name}", entry
     elif req.tool == "send_email":
-        for addr in email.recipients(req.args):
+        try:
+            addresses = email.recipients(req.args)
+        except ToolError:  # rejected by check 1
+            addresses = []
+        for addr in addresses:
             if entry := quarantine.lookup(quarantine.domain_key(domain_of(addr))):
                 return f"Recipient domain {entry['source_name']}", entry
     return None

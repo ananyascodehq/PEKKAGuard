@@ -15,6 +15,13 @@ class Settings(BaseSettings):
     db_path: str = "pekka_guard.db"
     jwt_secret: str = "change-me-demo-secret-at-least-32-bytes-long"
     jwt_expire_minutes: int = 480
+    operator_token: str = ""  # the human's key for approvals, settings, agent and dev routes
+    dev_routes_enabled: bool = False
+    audit_key: str = ""  # seals the audit chain; empty = kept in <db_path>.key
+
+    max_body_bytes: int = 256_000
+    query_timeout_seconds: float = 2.0
+    llm_total_timeout_seconds: float = 20.0  # all parts of one document
 
     guard_enabled: bool = True
     internal_domains: str = "ourcompany.com"

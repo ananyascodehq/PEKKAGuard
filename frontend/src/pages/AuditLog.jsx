@@ -279,6 +279,12 @@ function VerifyBanner({ verify }) {
         <CheckCircle2 className="h-4 w-4" /> All {verify.total} rows intact. Every fingerprint matches the one before it.
       </div>
     )
+  if (verify.reason)
+    return (
+      <div className="mt-3 flex items-center gap-2 rounded-lg border border-block/40 bg-block/10 px-3.5 py-2.5 text-sm text-block">
+        <ShieldAlert className="h-4 w-4" /> Tampering detected. {verify.reason}
+      </div>
+    )
   return (
     <div className="mt-3 rounded-lg border border-block/40 bg-block/10 px-3.5 py-2.5">
       <div className="flex items-center gap-2 text-sm font-medium text-block">

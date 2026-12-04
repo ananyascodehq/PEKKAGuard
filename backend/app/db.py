@@ -13,7 +13,9 @@ CREATE TABLE IF NOT EXISTS events (
     decision    TEXT NOT NULL,
     data        TEXT NOT NULL,      -- full GuardEvent JSON
     hash        TEXT NOT NULL,
-    prev_hash   TEXT NOT NULL
+    prev_hash   TEXT NOT NULL,
+    asked       INTEGER NOT NULL DEFAULT 0,  -- ever waited for a human
+    latency_ms  REAL NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_events_session ON events(session_id);
 
@@ -96,7 +98,16 @@ def db():
 # columns added after a table first shipped: (table, column, type)
 MIGRATIONS = [("quarantine", "event_id", "TEXT"), ("quarantine", "snippet", "TEXT"),
               ("messages", "snippet", "TEXT"), ("messages", "source_name", "TEXT"),
-              ("messages", "tone", "TEXT"), ("messages", "timestamp", "TEXT")]
+              ("messages", "tone", "TEXT"), ("messages", "timestamp", "TEXT"),
+              ("events", "asked", "INTEGER NOT NULL DEFAULT 0"),
+              ("events", "latency_ms", "REAL NOT NULL DEFAULT 0")]
+
+# fills a column added above from the rows already there
+BACKFILL = {
+    ("events", "asked"): "UPDATE events SET asked = 1 WHERE decision = 'PENDING' OR event_id IN"
+                         " (SELECT event_id FROM audit WHERE json_extract(data, '$.decision') = 'PENDING')",
+    ("events", "latency_ms"): "UPDATE events SET latency_ms = COALESCE(json_extract(data, '$.latency_ms'), 0)",
+}
 
 
 def init_db() -> None:
@@ -106,3 +117,5 @@ def init_db() -> None:
             have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
             if column not in have:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+                if backfill := BACKFILL.get((table, column)):
+                    conn.execute(backfill)
