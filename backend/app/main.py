@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .db import init_db
+from .tools import db as company_db
 from .routers import agent, approvals, auth, dev, events, guard, misc
 from .ws import broadcaster
 
@@ -12,6 +13,7 @@ from .ws import broadcaster
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    company_db.seed()
     yield
 
 

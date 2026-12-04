@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 480
 
     guard_enabled: bool = True
+    internal_domains: str = "ourcompany.com"
     approval_timeout_seconds: int = 60
 
     ollama_url: str = "http://localhost:11434"
