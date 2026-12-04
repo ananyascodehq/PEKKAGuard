@@ -40,6 +40,18 @@ def hold(event: GuardEvent, args: dict, hard_block: str | None, narrate: bool = 
         _timers[event.event_id] = asyncio.get_running_loop().create_task(_expire(event.event_id))
 
 
+def expire_orphans() -> int:
+    """At startup: calls still PENDING lost their arguments, timer and waiting agent with the last
+    process, so they can never run. Block them (and log it). Returns how many."""
+    count = 0
+    for event in store.pending_events():
+        updated = event.model_copy(update={
+            "decision": "BLOCK", "approved_by": "restart", "override": False, "overridable": False,
+            "reasons": event.reasons + ["The server restarted before anyone answered"]})
+        count += store.update_event(updated, expected_decision="PENDING") is not None
+    return count
+
+
 async def wait(event_id: str) -> str:
     """For the agent: block until the human decides; returns the tool result text."""
     loop = asyncio.get_running_loop()

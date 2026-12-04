@@ -1,9 +1,12 @@
 import secrets
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
+from . import approval
 from .config import settings
 from .db import init_db
 from .limits import BodySizeLimit
@@ -16,6 +19,8 @@ from .ws import broadcaster
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    if blocked := approval.expire_orphans():
+        print(f"PEKKA Guard: blocked {blocked} approval(s) left waiting by the last run")
     if not settings.operator_token:  # never run open: make one for this process and show it
         settings.operator_token = secrets.token_urlsafe(24)
         print(f"PEKKA Guard: operator token for this run (set OPERATOR_TOKEN to keep one): "
@@ -41,6 +46,17 @@ app.add_middleware(
 
 for r in (auth, guard, agent, approvals, events, misc, dev, report):
     app.include_router(r.router)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(_: Request, exc: RequestValidationError) -> JSONResponse:
+    """422 without echoing the input back: malformed text there would turn the reply into a 500."""
+    def clean(value: object) -> str:
+        return str(value).encode("utf-8", "replace").decode("utf-8")
+
+    errors = [{"type": e["type"], "loc": [clean(part) for part in e["loc"]], "msg": clean(e["msg"])}
+              for e in exc.errors()]
+    return JSONResponse({"detail": errors}, status_code=422)
 
 
 @app.get("/health")

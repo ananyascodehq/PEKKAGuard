@@ -5,12 +5,14 @@ from pathlib import Path
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from app import audit
+from app import approval, audit
 from app.config import settings
 from app.db import db as database
 from app.guard import llm
+from app.main import app
 from app.models import GuardEvent
 from app.tools import db, email
 from app.tools.errors import ToolError
@@ -205,3 +207,32 @@ def test_preview_never_runs_the_query(check, monkeypatch):
     ev = check("query_db", {"query": "SELECT aadhaar FROM customers"})
     assert ev["decision"] != "ALLOW"
     assert ev["damage_preview"]["pii"] == ["aadhaar: column customers.aadhaar"]
+
+
+# ---- malformed text and restarts ----
+@pytest.mark.parametrize("body", [
+    r'{"session_id":"s","tool":"read_file","args":{"path":"\ud800"}}',
+    r'{"session_id":"s","tool":"read_file","args":{"\ud800":"x"}}',
+    r'{"session_id":"s","tool":"read_file","args":{},"user_request":"\ud800"}',
+    r'{"session_id":"\ud800","tool":"read_file","args":{}}',
+])
+def test_malformed_unicode_is_rejected_cleanly(client, auth, body):
+    r = client.post("/api/guard/check", content=body.encode(),
+                    headers={**auth(), "Content-Type": "application/json"})
+    assert r.status_code == 422, r.text
+    assert client.get("/api/audit").json() == []
+
+
+def test_restart_blocks_calls_left_waiting(client, check):
+    pending = check("send_email", {"to": "x@partner.com", "body": "y"})
+    assert pending["decision"] == "PENDING"
+    for held in (approval._held, approval._timers, approval._waiters):  # a restart loses these
+        held.clear()
+    with TestClient(app):
+        pass
+    event = client.get("/api/events").json()[0]
+    assert (event["decision"], event["approved_by"], event["overridable"]) == ("BLOCK", "restart", False)
+    answer = client.post(f"/api/approvals/{pending['event_id']}", json={"approve": True})
+    assert answer.status_code == 410
+    assert [r["decision"] for r in client.get("/api/audit").json()] == ["PENDING", "BLOCK"]
+    assert audit.verify().valid is True

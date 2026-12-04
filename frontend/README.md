@@ -1,6 +1,6 @@
 # PEKKA Guard: frontend
 
-Landing page, live control room, attack replay and audit log for PEKKA Guard (Clash of Commits, PS-CYB-02). React 18, Vite 5, Tailwind 3, Framer Motion, Zustand.
+Landing page, live control room, attack replay and audit log for PEKKA Guard (Clash of Commits, PS-CYB-02). React 18, Vite 8, Tailwind 3, Framer Motion, Zustand.
 
 ## Run it
 
@@ -60,7 +60,7 @@ Demo data lives in memory, so a full page refresh resets it (sessions, quarantin
 5. **Export the customer list**: blocked.
 6. Turn **Guard off** and run the attack again: the keys leak and the red banner shows. Turn it back on and run it again: the PDF is now quarantined.
 7. **Attack replay**: pick that session and press Play.
-8. **Audit log**: Verify chain, Simulate tampering, Verify chain again, Undo.
+8. **Audit log**: Verify chain, Simulate tampering, Verify chain again (Undo exists on demo data only). For the live backend use the runbook in the root README.
 
 ## Backend contract
 

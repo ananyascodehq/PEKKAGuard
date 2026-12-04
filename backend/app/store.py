@@ -46,6 +46,12 @@ def get_event(event_id: str) -> GuardEvent | None:
     return GuardEvent.model_validate_json(row["data"]) if row else None
 
 
+def pending_events() -> list[GuardEvent]:
+    with db() as c:
+        rows = c.execute("SELECT data FROM events WHERE decision='PENDING' ORDER BY seq").fetchall()
+    return [GuardEvent.model_validate_json(r["data"]) for r in rows]
+
+
 def list_events(session_id: str | None = None) -> list[GuardEvent]:
     sql, params = "SELECT data FROM events", ()
     if session_id:
