@@ -1,9 +1,15 @@
 """Reads and writes for events, sessions, messages and settings.
 Every write of an event also appends a row to the hash-chained audit log (audit.py)."""
+from datetime import datetime, timezone
+
 from . import audit
 from .config import settings
 from .db import db
 from .models import AgentMessage, GuardEvent, SessionSummary, Stats
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def save_event(ev: GuardEvent) -> GuardEvent:
@@ -72,17 +78,22 @@ def list_sessions() -> list[SessionSummary]:
     return out
 
 
-def add_message(msg: AgentMessage) -> None:
+def add_message(msg: AgentMessage) -> AgentMessage:
+    """Store a chat line (stamped with the time if it has none) and return it."""
+    if not msg.timestamp:
+        msg = msg.model_copy(update={"timestamp": now()})
     with db() as c:
-        c.execute("INSERT INTO messages (session_id, role, text) VALUES (?,?,?)",
-                  (msg.session_id, msg.role, msg.text))
+        c.execute("INSERT INTO messages (session_id, role, text, snippet, source_name, tone, timestamp)"
+                  " VALUES (?,?,?,?,?,?,?)", (msg.session_id, msg.role, msg.text, msg.snippet,
+                                              msg.source_name, msg.tone, msg.timestamp))
+    return msg
 
 
 def list_messages(session_id: str) -> list[AgentMessage]:
     with db() as c:
-        rows = c.execute("SELECT session_id, role, text FROM messages WHERE session_id=? ORDER BY id",
-                         (session_id,)).fetchall()
-    return [AgentMessage(**dict(r)) for r in rows]
+        rows = c.execute("SELECT session_id, role, text, snippet, source_name, tone, timestamp"
+                         " FROM messages WHERE session_id=? ORDER BY id", (session_id,)).fetchall()
+    return [AgentMessage(**{k: v for k, v in dict(r).items() if v is not None}) for r in rows]
 
 
 def stats() -> Stats:
@@ -94,8 +105,15 @@ def stats() -> Stats:
         asked=sum(e.event_id in asked or e.decision == "PENDING" for e in events),
         blocked=sum(e.decision == "BLOCK" for e in events),
         avg_latency_ms=round(sum(e.latency_ms for e in events) / len(events), 2) if events else 0.0,
-        attacks_blocked_pct=0.0,  # filled in by run_eval.py (Phase 4)
+        attacks_blocked_pct=_attacks_caught_pct(),
     )
+
+
+def _attacks_caught_pct() -> float:
+    """From the last scripts/run_eval.py run (0 until it has been run)."""
+    from . import evaluation  # local: evaluation imports the app for its in-process run
+    results = evaluation.load()
+    return float(results["attacks"]["caught_pct"]) if results else 0.0
 
 
 def guard_enabled() -> bool:

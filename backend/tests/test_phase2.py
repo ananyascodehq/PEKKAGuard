@@ -158,5 +158,8 @@ def test_secret_exfil_override_forbidden(client, check):
 def test_websocket_flow(client, check):
     with client.websocket_connect("/ws/events") as ws:
         check("read_file", {"path": "client_feedback.pdf"}, session_id="ws")
-        types = [ws.receive_json()["type"] for _ in range(3)]
-        assert types == ["event", "agent_message", "stats"]
+        msgs = [ws.receive_json() for _ in range(6)]
+        # Phase 4: a flagged read also narrates (role "guard") and announces what it quarantined
+        assert [m["type"] for m in msgs] == ["event", "agent_message", "agent_message",
+                                             "quarantine", "quarantine", "stats"]
+        assert [m["data"]["role"] for m in msgs[1:3]] == ["tool", "guard"]

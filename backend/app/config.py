@@ -26,12 +26,19 @@ class Settings(BaseSettings):
     ollama_model: str = "llama3.2:3b"
     ollama_timeout_seconds: float = 2.0
 
+    eval_results_path: str = "eval/results.json"  # written by scripts/run_eval.py
+
     sandbox_dir: Path = BASE_DIR / "sandbox"
     policies_dir: Path = BASE_DIR / "policies"
 
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def eval_file(self) -> Path:
+        p = Path(self.eval_results_path)
+        return p if p.is_absolute() else BASE_DIR / p
 
     @property
     def db_file(self) -> Path:
