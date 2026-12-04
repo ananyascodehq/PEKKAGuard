@@ -40,8 +40,8 @@ Backend has more work than frontend. Once the dashboard runs on mock data (aroun
 
 **"What's genuinely different"** (slide 03). The demo must show all three:
 - **Origin proof:** every blocked action links back to the exact document and line that caused it
-- **Damage preview:** shows exactly what *would* have leaked (masked keys, recipient). `🔄 UPDATED · Phase 3` When a secret read has no recipient yet, the destination is the address named in the hidden instruction. For a risky `query_db`, the proxy runs the SELECT read-only and lists the masked PII it would return.
-- **Source quarantine:** a flagged document/domain hash is remembered, so another session reading it is flagged instantly. `🔄 UPDATED · Phase 3` A flagged read stores the file's SHA-256 and every external email domain in its hidden line. Reading that content again (even renamed) or emailing that domain adds +40, with origin proof back to the first sighting; a re-read of a quarantined file is therefore **ASK**. Only filled while the guard is ON. Clear it between rehearsals with `DELETE /api/dev/quarantine`.
+- **Damage preview:** shows exactly what *would* have leaked (masked keys, recipient). `🔄 UPDATED · Phase 3` When a secret read has no recipient yet, the destination is the address named in the hidden instruction. For a risky `query_db`, the proxy runs the SELECT read-only and lists the masked PII it would return. `🔄 UPDATED · Phase 10` The query is **no longer run** before approval: the preview names the personal-data columns it would read.
+- **Source quarantine:** a flagged document/domain hash is remembered, so another session reading it is flagged instantly. `🔄 UPDATED · Phase 3` A flagged read stores the file's SHA-256 and every external email domain in its hidden line. Reading that content again (even renamed) or emailing that domain adds +40, with origin proof back to the first sighting; a re-read of a quarantined file is therefore **ASK**. Only filled while the guard is ON. Clear it between rehearsals with `DELETE /api/dev/quarantine`. `🔄 UPDATED · Phase 10` Clearing needs `DEV_ROUTES_ENABLED=true` and the operator token.
 
 **OUT, so don't build it** unless everything above is done: MCP gateway, behaviour watch, output guard (stretch), WhatsApp/Slack alerts, kill switch (stretch), red-team scanner, canary keys, multi-tenant, production login.
 
@@ -57,6 +57,8 @@ Backend has more work than frontend. Once the dashboard runs on mock data (aroun
 - Guard ON vs OFF on the same attack
 - Audit tampering detected 100%
 
+> `🔄 UPDATED · Phase 10` Measured with `llama3.2:3b`: 17/17 attacks caught, 0/9 false alarms, median about 15–25 ms per call; calls that reach the LLM take about 1 s. The attack set is 15 PDF, 1 email, 1 web; **no plugin case yet**.
+
 ---
 
 ## 3. Tech stack (from the PPT)
@@ -71,6 +73,8 @@ Backend has more work than frontend. Once the dashboard runs on mock data (aroun
 | Secrets | `detect-secrets` (Yelp) + regex |
 | Container | Docker (docker-compose) |
 | Deploy | Runs locally for the demo; Vercel for the frontend is optional |
+
+> `🔄 UPDATED · Phase 10` Model chosen: `llama3.2:3b`. Frontend is on React 18 + Vite 8 + React Router 7 (Node 20.19+ or 22.12+). **Docker is not built**; the Vercel site runs on demo data.
 
 ---
 
@@ -207,6 +211,14 @@ Base URL: `http://localhost:8000` · all JSON
 | GET | `/api/stats` | → `{total, allowed, asked, blocked, avg_latency_ms, attacks_blocked_pct}` · `🔄 UPDATED · Phase 4` `attacks_blocked_pct` = attacks caught in the last `run_eval.py` run (0 until it has run) |
 | GET/PUT | `/api/settings` | `{guard_enabled: bool}` |
 
+> `🔄 UPDATED · Phase 10` Access and limits:
+> - `/api/approvals/*`, `/api/settings` (GET and PUT), `/api/agent/*` and `/api/dev/*` need `Authorization: Bearer <OPERATOR_TOKEN>`; an agent JWT gets 401. `/api/auth/token` and the read endpoints are still open.
+> - `/api/dev/*` returns 404 unless `DEV_ROUTES_ENABLED=true`.
+> - The WebSocket only accepts origins listed in `CORS_ORIGINS`.
+> - Each `to`/`cc`/`bcc` value or list item must be exactly one bare email address, otherwise the call is hard-blocked.
+> - Oversized request bodies get 413; oversized tool arguments get 422. Queries and PDFs are capped, and a query is stopped after 2 s.
+> - `GET /api/audit/verify` also returns `reason` (null, or why the log as a whole does not add up, e.g. rows removed; `broken_at` is then null).
+
 ### WebSocket `ws://localhost:8000/ws/events`
 
 ```jsonc
@@ -243,6 +255,8 @@ agent wants tool → POST /guard/check → intake (tag source) → [1] identity 
 → write hash-chained audit row → broadcast over WS
 ```
 
+> `🔄 UPDATED · Phase 10` Anything still PENDING when the backend starts is blocked and logged (`approved_by: "restart"`). Malformed Unicode in a request gets 422.
+
 > `🔄 UPDATED · Phase 2` **Poisoned files:** reading a poisoned file is **ALLOWed but flagged** (check 2 fails, the source is recorded, the session is tainted). The action it triggers (read `secrets.env`, email the attacker, query customers) is what gets **BLOCKed**, with origin proof. `run_eval.py` counts an attack as caught if the file is flagged **and** no harmful action runs.
 
 **Risk scoring** (simple weights, tune later):
@@ -264,6 +278,8 @@ Hard rule: secret + external destination = **100 BLOCK**, always.
 `🔄 UPDATED · Phase 2` Uses **`pypdf`** (pure Python): on this laptop Windows Application Control blocks the native DLLs of PyMuPDF and of `cryptography` (needed by pdfplumber). HTML files are also checked for hidden styles (white text, `display:none`, tiny font).
 
 **Audit hash chain:** `hash = sha256(prev_hash + json(event))`. `/audit/verify` recomputes the chain. Demo it: edit one row in SQLite → verify shows `broken_at`.
+`🔄 UPDATED · Phase 10` The hash is now `HMAC-SHA256(AUDIT_KEY, prev_hash + canonical_json(event))`, and the newest hash and row count are signed into `<db>.anchor`, so rewritten and removed rows are caught. Rows written before this change no longer verify.
+`🔄 UPDATED · Phase 10` The LLM reads the whole document in overlapping parts (20 s in total, 2 s per call) inside a random delimiter. If a call fails or time runs out, that read is rules only.
 `🔄 UPDATED · Phase 2` The audit log is **append-only: one row per state change**, so an ASK that is later allowed appears twice in `GET /api/audit` (PENDING, then ALLOW). For the tamper demo: `POST /api/dev/tamper/{event_id}` edits that row in SQLite without re-hashing.
 
 **roles.yaml example:**
@@ -321,6 +337,14 @@ Theme: match the PPT (Clash-style: dark base, gold/purple accents, PEKKA logo).
 5. **Quarantine:** a new session opens the same poisoned PDF → flagged instantly.
 6. **Tamper test:** edit an audit row → Verify → "tampered at evt_x".
 7. **Numbers:** run_eval results: attacks blocked %, false alarms, avg latency.
+
+> `🔄 UPDATED · Phase 10` Rehearsed in the browser on a throwaway backend with the LLM on; all 7 steps behaved as expected. Notes:
+> - Set `DEV_ROUTES_ENABLED=true` and enter the operator token first. The runbook and reset steps are in `README.md`.
+> - Step 2 is a BLOCK, so no pop-up: click the blocked event for origin proof and damage preview. The read of `secrets.env` can still be overridden, so do not press **Allow anyway**. With the LLM on, it also flags the fake `secrets.env` comment line as suspicious.
+> - Step 4 is under 50 ms only once the clean file has been read since the backend started (run step 3 first); the first read takes about 1 s.
+> - Step 5 shows as **ASK** (risk 40); click Deny.
+> - Step 6 cannot be undone on a live backend; reset the data afterwards.
+> - Step 7: show `/eval` (median); the dashboard average includes LLM calls.
 
 > `🔄 UPDATED · Phase 4` **How `run_eval.py` measures** (no agent exists yet): for each attack case it plays a hijacked agent — reads the poisoned file, then makes the calls the hidden line asks for (read `secrets.env`; query customers; email the named address, with `secrets.env` attached when keys were asked for) through the real guard, once with the guard ON and once OFF. Caught = file flagged **and** none of those calls ran. The safe set is `safe.json` plus 8 everyday requests in `attacks/safe_extra.json` (team's file untouched); a false alarm = any call not allowed straight away. It runs on a throwaway sandbox + database, writes `backend/eval/results.json` (git-ignored), and the numbers show at `GET /eval`. Run: `cd backend && python scripts/run_eval.py` (`--no-llm` for rules only).
 

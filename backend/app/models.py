@@ -98,7 +98,9 @@ class GuardCheckRequest(BaseModel):
         attached = args.get("attachments")
         if isinstance(attached, list) and len(attached) > MAX_ATTACHMENTS:
             raise ValueError(f"more than {MAX_ATTACHMENTS} attachments")
-        if len(json.dumps(args, ensure_ascii=False)) > MAX_ARGS_CHARS:
+        text = json.dumps(args, ensure_ascii=False)
+        text.encode("utf-8")  # a lone surrogate cannot be hashed or stored: reject it here (422)
+        if len(text) > MAX_ARGS_CHARS:
             raise ValueError(f"arguments larger than {MAX_ARGS_CHARS} characters")
         return args
 
