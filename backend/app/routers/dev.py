@@ -2,6 +2,7 @@
 from fastapi import APIRouter, HTTPException
 
 from .. import audit, mock_data
+from ..guard import quarantine
 from ..ws import broadcaster
 
 router = APIRouter(prefix="/api/dev", tags=["dev"])
@@ -25,3 +26,9 @@ def tamper(event_id: str) -> dict:
     if not audit.tamper(event_id):
         raise HTTPException(404, "no audit row for that event_id")
     return {"tampered": event_id}
+
+
+@router.delete("/quarantine")
+def clear_quarantine() -> dict:
+    """Between demo rehearsals: forget quarantined documents and domains."""
+    return {"cleared": quarantine.clear()}

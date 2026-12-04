@@ -32,7 +32,9 @@ PII_PATTERNS = {
 
 
 def mask(value: str) -> str:
-    return f"{value[:3]}****{value[-4:]}" if len(value) >= 12 else "****"
+    if len(value) >= 12:
+        return f"{value[:3]}****{value[-4:]}"
+    return f"****{value[-2:]}" if len(value) >= 8 else "****"
 
 
 def find_secrets(text: str) -> list[str]:

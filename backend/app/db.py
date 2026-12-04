@@ -30,11 +30,14 @@ CREATE TABLE IF NOT EXISTS messages (
     text        TEXT NOT NULL
 );
 
+-- flagged content hashes ("<sha256>") and attacker domains ("domain:<name>"), across sessions
 CREATE TABLE IF NOT EXISTS quarantine (
     hash        TEXT PRIMARY KEY,
     source_name TEXT NOT NULL,
     flagged_at  TEXT NOT NULL,
-    reason      TEXT NOT NULL
+    reason      TEXT NOT NULL,
+    event_id    TEXT,              -- the read that first flagged it (origin proof)
+    snippet     TEXT
 );
 
 -- append-only, hash-chained: one row per state change of an event
@@ -86,6 +89,14 @@ def db():
         conn.close()
 
 
+# columns added after a table first shipped: (table, column, type)
+MIGRATIONS = [("quarantine", "event_id", "TEXT"), ("quarantine", "snippet", "TEXT")]
+
+
 def init_db() -> None:
     with db() as conn:
         conn.executescript(SCHEMA)
+        for table, column, kind in MIGRATIONS:  # upgrade a DB made by an older build
+            have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+            if column not in have:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")

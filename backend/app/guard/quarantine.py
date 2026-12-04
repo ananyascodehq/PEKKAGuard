@@ -1,0 +1,59 @@
+"""Source quarantine: once a document is flagged, its content hash, and any external email
+domain named in its hidden instruction, are remembered across sessions. The next time
+either shows up it is flagged instantly (+40), with origin proof back to the first sighting."""
+import re
+from datetime import datetime, timezone
+
+from ..config import settings
+from ..db import db
+from ..models import Origin, QuarantineEntry
+
+QUARANTINE_POINTS = 40
+EMAIL = re.compile(r"[\w.+-]+@([\w-]+(?:\.[\w-]+)+)")
+
+
+def _internal() -> set[str]:
+    return {d.strip().lower() for d in settings.internal_domains.split(",") if d.strip()}
+
+
+def domain_key(domain: str) -> str:
+    return f"domain:{domain.lower()}"
+
+
+def add_source(sha256: str, source_name: str, event_id: str, snippet: str | None, techniques: str) -> None:
+    """Quarantine a flagged document and the external domains its instruction names."""
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    reason = f"Flagged ({techniques.replace(',', ' + ') or 'injection'})"
+    rows = [(sha256, source_name, now, reason, event_id, snippet)]
+    for domain in sorted({m.group(1).lower() for m in EMAIL.finditer(snippet or "")} - _internal()):
+        rows.append((domain_key(domain), domain, now, f"Named in hidden instruction in {source_name}",
+                     event_id, snippet))
+    with db() as c:
+        c.executemany("INSERT OR IGNORE INTO quarantine (hash, source_name, flagged_at, reason, event_id,"
+                      " snippet) VALUES (?,?,?,?,?,?)", rows)
+
+
+def lookup(key: str) -> dict | None:
+    with db() as c:
+        row = c.execute("SELECT * FROM quarantine WHERE hash=?", (key,)).fetchone()
+    return dict(row) if row else None
+
+
+def origin_of(entry: dict) -> Origin | None:
+    if not entry.get("event_id"):
+        return None
+    return Origin(event_id=entry["event_id"], source_name=entry["source_name"] if not
+                  entry["hash"].startswith("domain:") else entry["reason"].rsplit(" in ", 1)[-1],
+                  snippet=entry.get("snippet") or "")
+
+
+def entries() -> list[QuarantineEntry]:
+    with db() as c:
+        rows = c.execute("SELECT hash, source_name, flagged_at, reason FROM quarantine"
+                         " ORDER BY flagged_at DESC").fetchall()
+    return [QuarantineEntry(**dict(r)) for r in rows]
+
+
+def clear() -> int:
+    with db() as c:
+        return c.execute("DELETE FROM quarantine").rowcount
