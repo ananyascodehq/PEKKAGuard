@@ -56,6 +56,8 @@ def evaluate(request: GuardCheckRequest, who: Identity, enabled: bool = True) ->
         risk=score, checks=checks, reasons=reasons,
         origin=ctx.origin if enabled and decision != "ALLOW" else None,
         damage_preview=damage.preview(ctx) if enabled else None,
+        guard_off=not enabled,
+        overridable=enabled and decision != "ALLOW" and hard_block_reason(ctx) is None,
         latency_ms=round((time.perf_counter() - start) * 1000, 2),
     )
     return event, ctx

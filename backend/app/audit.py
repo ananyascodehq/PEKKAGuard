@@ -8,9 +8,16 @@ from .models import AuditVerifyResponse, GuardEvent
 
 GENESIS = "0" * 64
 
+# Fields added to GuardEvent after the chain format shipped (Phase 4). Left out of the hash while
+# they hold their default, so rows sealed by an older build still verify.
+LATE_FIELDS = {"guard_off": False, "overridable": False}
+
 
 def canonical(event: GuardEvent) -> str:
     body = event.model_dump(mode="json", exclude={"hash", "prev_hash"})
+    for field, default in LATE_FIELDS.items():
+        if body.get(field) == default:
+            body.pop(field, None)
     return json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 

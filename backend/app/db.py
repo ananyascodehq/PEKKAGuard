@@ -27,7 +27,11 @@ CREATE TABLE IF NOT EXISTS messages (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id  TEXT NOT NULL,
     role        TEXT NOT NULL,
-    text        TEXT NOT NULL
+    text        TEXT NOT NULL,
+    snippet     TEXT,
+    source_name TEXT,
+    tone        TEXT,
+    timestamp   TEXT
 );
 
 -- flagged content hashes ("<sha256>") and attacker domains ("domain:<name>"), across sessions
@@ -90,7 +94,9 @@ def db():
 
 
 # columns added after a table first shipped: (table, column, type)
-MIGRATIONS = [("quarantine", "event_id", "TEXT"), ("quarantine", "snippet", "TEXT")]
+MIGRATIONS = [("quarantine", "event_id", "TEXT"), ("quarantine", "snippet", "TEXT"),
+              ("messages", "snippet", "TEXT"), ("messages", "source_name", "TEXT"),
+              ("messages", "tone", "TEXT"), ("messages", "timestamp", "TEXT")]
 
 
 def init_db() -> None:

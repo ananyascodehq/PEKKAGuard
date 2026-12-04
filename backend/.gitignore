@@ -6,3 +6,4 @@ __pycache__/
 sandbox/outbox/*
 !sandbox/outbox/.gitkeep
 sandbox/company.db
+eval/results.json

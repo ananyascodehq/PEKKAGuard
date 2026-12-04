@@ -21,8 +21,8 @@ async def guard_and_execute(request: GuardCheckRequest, who: Identity) -> tuple[
         return event, None
     if event.decision == "BLOCK":
         approval.hold(event, request.args, pipeline.hard_block_reason(ctx))
-        result = executor.blocked_text(event)
+        outcome = executor.blocked_text(event)
     else:
-        result = executor.run_tool(event, request.args)
-    await executor.report(event, "event", result)
-    return event, result
+        outcome = executor.run_tool(event, request.args)
+    await executor.report(event, "event", outcome)
+    return event, outcome.text

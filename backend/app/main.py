@@ -7,7 +7,7 @@ from .config import settings
 from .db import init_db
 from .guard import llm, secrets_pii
 from .tools import db as company_db
-from .routers import agent, approvals, auth, dev, events, guard, misc
+from .routers import agent, approvals, auth, dev, events, guard, misc, report
 from .ws import broadcaster
 
 
@@ -30,7 +30,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for r in (auth, guard, agent, approvals, events, misc, dev):
+for r in (auth, guard, agent, approvals, events, misc, dev, report):
     app.include_router(r.router)
 
 

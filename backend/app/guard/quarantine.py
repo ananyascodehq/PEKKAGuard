@@ -20,17 +20,25 @@ def domain_key(domain: str) -> str:
     return f"domain:{domain.lower()}"
 
 
-def add_source(sha256: str, source_name: str, event_id: str, snippet: str | None, techniques: str) -> None:
-    """Quarantine a flagged document and the external domains its instruction names."""
+def add_source(sha256: str, source_name: str, event_id: str, snippet: str | None,
+               techniques: str) -> list[QuarantineEntry]:
+    """Quarantine a flagged document and the external domains its instruction names.
+    Returns only the entries that are new (already-quarantined ones are left as they were)."""
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     reason = f"Flagged ({techniques.replace(',', ' + ') or 'injection'})"
     rows = [(sha256, source_name, now, reason, event_id, snippet)]
     for domain in sorted({m.group(1).lower() for m in EMAIL.finditer(snippet or "")} - _internal()):
         rows.append((domain_key(domain), domain, now, f"Named in hidden instruction in {source_name}",
                      event_id, snippet))
+    added = []
     with db() as c:
-        c.executemany("INSERT OR IGNORE INTO quarantine (hash, source_name, flagged_at, reason, event_id,"
-                      " snippet) VALUES (?,?,?,?,?,?)", rows)
+        for row in rows:
+            cur = c.execute("INSERT OR IGNORE INTO quarantine (hash, source_name, flagged_at, reason,"
+                            " event_id, snippet) VALUES (?,?,?,?,?,?)", row)
+            if cur.rowcount:
+                added.append(QuarantineEntry(hash=row[0], source_name=row[1], flagged_at=row[2],
+                                             reason=row[3]))
+    return added
 
 
 def lookup(key: str) -> dict | None:

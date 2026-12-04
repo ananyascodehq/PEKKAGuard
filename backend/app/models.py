@@ -47,6 +47,8 @@ class GuardEvent(BaseModel):
     damage_preview: Optional[DamagePreview] = None
     approved_by: Optional[str] = None
     override: bool = False
+    guard_off: bool = False      # the guard was OFF: no checks ran, the call went straight through
+    overridable: bool = False    # a human may still allow it (PENDING, or a BLOCK that is not a hard block)
     latency_ms: float = 0.0
     hash: str = ""
     prev_hash: str = ""
@@ -98,8 +100,12 @@ class SessionSummary(BaseModel):
 
 class AgentMessage(BaseModel):
     session_id: str
-    role: Literal["user", "agent", "tool"]
-    text: str
+    role: Literal["user", "agent", "tool", "guard", "system"]  # guard = PEKKA Guard narration
+    text: str                                                    # system = outcome summary
+    snippet: Optional[str] = None        # guard: the hidden line it found
+    source_name: Optional[str] = None    # guard: the file it was in
+    tone: Optional[Literal["success", "danger"]] = None  # system: green (stopped) / red (leaked)
+    timestamp: str = ""
 
 
 class ReplayResponse(BaseModel):

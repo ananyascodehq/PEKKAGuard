@@ -84,7 +84,7 @@ async def _finish(event_id: str, approve: bool, by: str, note: str | None) -> Gu
                                            else None) if r]
     updated = event.model_copy(update={
         "decision": "ALLOW" if approve else "BLOCK",
-        "approved_by": by, "override": approve, "reasons": reasons})
+        "approved_by": by, "override": approve, "reasons": reasons, "overridable": False})
     stored = store.update_event(updated, expected_decision=was)
     if stored is None:
         raise ApprovalError(409, "event was already resolved")
@@ -93,9 +93,9 @@ async def _finish(event_id: str, approve: bool, by: str, note: str | None) -> Gu
     if timer and timer is not asyncio.current_task():
         timer.cancel()
     held = _held.pop(event_id, None)
-    result = executor.run_tool(stored, held.args) if approve and held else executor.blocked_text(stored)
-    await executor.report(stored, "approval_resolved", result)
+    outcome = executor.run_tool(stored, held.args) if approve and held else executor.blocked_text(stored)
+    await executor.report(stored, "approval_resolved", outcome)
     fut = _waiters.pop(event_id, None)
     if fut and not fut.done():
-        fut.set_result(result)
+        fut.set_result(outcome.text)
     return stored
