@@ -1,35 +1,33 @@
 from fastapi import APIRouter
 
-from .. import mock_data
-from ..config import settings
+from .. import store
+from ..guard.identity import load_policies
 from ..models import QuarantineEntry, SettingsModel, Stats
 
 router = APIRouter(prefix="/api", tags=["misc"])
 
-_state = {"guard_enabled": settings.guard_enabled}  # STUB: in-memory only
-
 
 @router.get("/policies")
 def policies() -> dict:
-    return mock_data.MOCK_POLICIES
+    return load_policies()
 
 
 @router.get("/quarantine", response_model=list[QuarantineEntry])
 def quarantine() -> list[QuarantineEntry]:
-    return mock_data.mock_quarantine()
+    return []  # source quarantine arrives in Phase 3
 
 
 @router.get("/stats", response_model=Stats)
 def stats() -> Stats:
-    return mock_data.mock_stats()
+    return store.stats()
 
 
 @router.get("/settings", response_model=SettingsModel)
 def get_settings() -> SettingsModel:
-    return SettingsModel(**_state)
+    return SettingsModel(guard_enabled=store.guard_enabled())
 
 
 @router.put("/settings", response_model=SettingsModel)
 def put_settings(body: SettingsModel) -> SettingsModel:
-    _state["guard_enabled"] = body.guard_enabled
-    return SettingsModel(**_state)
+    store.set_guard_enabled(body.guard_enabled)
+    return SettingsModel(guard_enabled=store.guard_enabled())
