@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { X } from 'lucide-react'
@@ -13,11 +13,25 @@ export default function EventDrawer() {
   const close = useUi((s) => s.closeEvent)
   const event = useGuardStore((s) => s.events.find((e) => e.event_id === id))
 
+  const closeRef = useRef(null)
+  const returnTo = useRef(null)
+  const isOpen = !!event
+
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && close()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [close])
+
+  useEffect(() => {
+    if (isOpen) {
+      returnTo.current = document.activeElement
+      requestAnimationFrame(() => closeRef.current?.focus())
+    } else if (returnTo.current?.isConnected) {
+      returnTo.current.focus()
+      returnTo.current = null
+    }
+  }, [isOpen])
 
   return (
     <AnimatePresence>
@@ -36,7 +50,7 @@ export default function EventDrawer() {
             <div className="sticky top-0 flex items-center gap-3 border-b border-line bg-surface/95 px-5 py-3 backdrop-blur">
               <DecisionBadge decision={event.decision} size="lg" guardOff={event.guard_off} />
               <span className="font-mono text-xs text-faint">{event.event_id}</span>
-              <button onClick={close} className="ml-auto rounded-md p-1.5 text-muted hover:bg-raised hover:text-fg" aria-label="Close details">
+              <button ref={closeRef} onClick={close} className="ml-auto rounded-md p-1.5 text-muted hover:bg-raised hover:text-fg" aria-label="Close details">
                 <X className="h-4 w-4" />
               </button>
             </div>

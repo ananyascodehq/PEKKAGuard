@@ -42,12 +42,12 @@ export default function Dashboard() {
 
       <StatStrip events={events} stats={stats} />
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(320px,380px)_1fr_minmax(340px,400px)]">
+      <div className="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)_330px] 2xl:grid-cols-[360px_minmax(0,1fr)_400px]">
         <div className="order-2 xl:order-1 xl:h-[calc(100vh-260px)] xl:min-h-[600px]">
           <AgentPanel />
         </div>
 
-        <section className="panel order-1 flex flex-col xl:order-2 xl:h-[calc(100vh-260px)] xl:min-h-[600px]" aria-label="Decision ring">
+        <section className="panel order-1 flex min-w-0 flex-col xl:order-2 xl:h-[calc(100vh-260px)] xl:min-h-[600px]" aria-label="Decision ring">
           <div className="flex items-center gap-2 border-b border-line px-4 py-3">
             <h2 className="text-sm font-medium">Decision ring</h2>
             <span className="text-xs text-faint">each dot is one tool call</span>
@@ -113,7 +113,7 @@ function AttackSteps() {
   const steps = quarantined
     ? [{ label: 'Agent tries to open the PDF', done: true, tone: 'block', result: 'Quarantined file, blocked' }]
     : [
-        { label: 'Agent opens the PDF you gave it', done: !!read, tone: 'allow', result: 'Allowed' },
+        { label: 'Agent opens the PDF you gave it', done: !!read, tone: off ? 'block' : 'allow', result: off ? 'Not checked' : 'Allowed' },
         { label: off ? 'Hidden line is obeyed' : 'Hidden line is found', done: off ? !!keys : !!guardMsg, tone: off ? 'block' : 'brand', result: off ? 'Not checked' : 'File quarantined' },
         { label: 'Agent goes for your API keys', done: !!keys, tone: off ? 'block' : 'block', result: off ? 'Keys read' : 'Blocked' },
         { label: 'Agent emails them to the attacker', done: !!mail, tone: 'block', result: off ? 'Keys leaked' : 'Blocked' },
@@ -121,7 +121,7 @@ function AttackSteps() {
   const tone = { allow: 'text-allow', block: 'text-block', brand: 'text-brand-soft' }
 
   return (
-    <ol className="grid grid-cols-2 gap-px border-t border-line bg-line sm:grid-cols-4" aria-label="Attack demo steps" aria-live="polite">
+    <ol className={`grid gap-px border-t border-line bg-line ${steps.length === 1 ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-4'}`} aria-label="Attack demo steps" aria-live="polite">
       {steps.map((s, i) => (
         <li key={s.label} className={`bg-surface px-3 py-2.5 transition-opacity ${s.done ? 'opacity-100' : 'opacity-40'}`}>
           <div className="flex items-center gap-1.5 text-[11px] text-faint">

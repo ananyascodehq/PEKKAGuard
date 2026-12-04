@@ -315,11 +315,10 @@ const SCENARIOS = { attack: scenarioAttack, safe: scenarioSafe, external: scenar
 export const mock = {
   start() {
     // history so charts and the feed are not empty on first load
+    // oldest first, so feed order, timestamps and the audit chain all agree
     const now = Date.now()
-    const seed = []
-    for (let i = 46; i > 0; i--) seed.push(ambientEvent(new Date(now - i * rnd(4200, 5600)).toISOString()))
-    seed.forEach((e) => emit('event', e))
     seedHistoricSession(now - 1000 * 60 * 47)
+    for (let i = 46; i > 0; i--) emit('event', ambientEvent(new Date(now - i * 4800 - rnd(0, 1500)).toISOString()))
     startAmbient()
   },
   stop: stopAmbient,

@@ -54,10 +54,14 @@ export default function Replay() {
   const fallbackId = sessions.ses_041 ? 'ses_041' : list[0]?.id || null
   const activeId = paramId || fallbackId
 
+  const replayFetched = useRef(new Set())
   useEffect(() => {
-    if (!activeId || mode !== 'live') return
+    if (!activeId || mode !== 'live' || replayFetched.current.has(activeId)) return
+    const sess = sessions[activeId]
+    const hasMessages = (sess?.messages?.length ?? 0) > 0
     const hasEvents = events.some((e) => e.session_id === activeId)
-    if (hasEvents) return
+    if (hasMessages && hasEvents) return
+    replayFetched.current.add(activeId)
     guard.replay(activeId).then((data) => {
       if (!data) return
       const evs = Array.isArray(data) ? data : data.events || []
@@ -73,14 +77,20 @@ export default function Replay() {
   const timeline = useMemo(() => buildTimeline(session, events), [session, events])
 
   return (
-    <div className="mx-auto grid max-w-[1400px] items-start gap-4 lg:grid-cols-[300px_1fr]">
-      <SessionList list={list} activeId={activeId} onSelect={(id) => navigate(`/replay/${id}`)} />
-      <div className="min-w-0">
-        {session ? (
-          <SessionReplay key={activeId} session={session} timeline={timeline} />
-        ) : (
-          <div className="panel px-5 py-10 text-center text-sm text-muted">No sessions yet. Run the attack demo from the dashboard first.</div>
-        )}
+    <div className="mx-auto max-w-[1600px] space-y-4">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Attack replay</h1>
+        <p className="mt-1 text-sm text-muted">Pick a session and press Play to see how it unfolded, step by step, and exactly where PEKKA Guard stepped in.</p>
+      </div>
+      <div className="grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+        <SessionList list={list} activeId={activeId} onSelect={(id) => navigate(`/replay/${id}`)} />
+        <div className="min-w-0">
+          {session ? (
+            <SessionReplay key={activeId} session={session} timeline={timeline} />
+          ) : (
+            <div className="panel px-5 py-10 text-center text-sm text-muted">No sessions yet. Run the attack demo from the dashboard first.</div>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -88,7 +98,7 @@ export default function Replay() {
 
 function SessionList({ list, activeId, onSelect }) {
   return (
-    <section className="panel flex max-h-[70vh] flex-col lg:max-h-[calc(100vh-140px)]" aria-label="Agent sessions">
+    <section className="panel flex max-h-[70vh] flex-col lg:max-h-[calc(100vh-220px)]" aria-label="Agent sessions">
       <div className="border-b border-line px-4 py-3">
         <h2 className="text-sm font-medium">Sessions</h2>
         <p className="mt-0.5 text-xs text-muted">Pick one to replay it step by step.</p>
@@ -113,7 +123,12 @@ function SessionList({ list, activeId, onSelect }) {
               <div className="mt-1.5 flex items-center gap-3 text-xs">
                 {s.counts.BLOCK > 0 && <span className="font-medium text-block">{s.counts.BLOCK} blocked</span>}
                 {s.counts.ASK > 0 && <span className="font-medium text-ask">{s.counts.ASK} asked</span>}
-                {s.counts.ALLOW > 0 && <span className="text-muted">{s.counts.ALLOW} allowed</span>}
+                {s.counts.ALLOW > 0 &&
+                  (s.guard_enabled === false ? (
+                    <span className="font-medium text-block">{s.counts.ALLOW} ran unchecked</span>
+                  ) : (
+                    <span className="text-muted">{s.counts.ALLOW} allowed</span>
+                  ))}
                 {s.counts.BLOCK + s.counts.ASK + s.counts.ALLOW === 0 && <span className="text-faint">No tool calls yet</span>}
               </div>
             </button>
@@ -266,7 +281,7 @@ function SummaryBar({ session, total, blocked }) {
             {session.started_at ? clock(session.started_at) : ''}
             {session.attachment && ` · ${session.attachment}`}
           </div>
-          <h1 className="mt-0.5 text-lg font-medium leading-snug text-fg">{session.prompt || 'Untitled session'}</h1>
+          <h2 className="mt-0.5 text-lg font-medium leading-snug text-fg">{session.prompt || 'Untitled session'}</h2>
         </div>
         <span className={`chip ring-1 ring-inset ${off ? 'bg-block/10 text-block ring-block/30' : 'bg-allow/10 text-allow ring-allow/30'}`}>
           {off ? <ShieldOff className="h-3.5 w-3.5" /> : <ShieldCheck className="h-3.5 w-3.5" />}
