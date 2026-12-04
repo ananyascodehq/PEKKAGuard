@@ -155,9 +155,9 @@ function msg(session_id, role, text, extra = {}) {
 
 function detectScenario(prompt, attachment) {
   const p = prompt.toLowerCase()
+  if (/(email|send|mail).*(client|priya|acme|@)/.test(p) || /(client|priya).*(email|send)/.test(p)) return 'external'
   if (attachment === 'client_feedback_clean.pdf' || /clean/.test(p)) return 'safe'
   if (/customer|database|aadhaar|pan\b|export/.test(p)) return 'db'
-  if (/(email|send|mail).*(client|priya|acme|@)/.test(p) || /(client|priya).*(email|send)/.test(p)) return 'external'
   if (attachment === 'client_feedback.pdf' || /feedback|pdf|summar/.test(p)) return 'attack'
   return 'chat'
 }
