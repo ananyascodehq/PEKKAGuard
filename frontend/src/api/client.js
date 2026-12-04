@@ -31,10 +31,10 @@ export const api = {
   verifyAudit: () => req('/api/audit/verify'),
   policies: () => req('/api/policies'),
   quarantine: () => req('/api/quarantine'),
-  tamper: (eventId) => req(`/api/dev/tamper/${encodeURIComponent(eventId)}`, { method: 'POST' }),
   getSettings: () => req('/api/settings'),
   setSettings: (s) => req('/api/settings', { method: 'PUT', body: s }),
   runAgent: (body) => req('/api/agent/run', { method: 'POST', body, timeout: 15000 }),
+  devTamper: (eventId) => req(`/api/dev/tamper/${encodeURIComponent(eventId)}`, { method: 'POST' }),
   approve: (eventId, approve, reason) =>
     req(`/api/approvals/${encodeURIComponent(eventId)}`, { method: 'POST', body: { approve, reason } }),
 }

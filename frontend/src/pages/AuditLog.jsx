@@ -17,24 +17,45 @@ const shortHash = (h) => (h ? `${h.slice(0, 8)}…` : '—')
 
 export default function AuditLog() {
   const events = useGuardStore((s) => s.events)
-  const isDemo = useGuardStore((s) => s.mode === 'mock')
+  const mode = useGuardStore((s) => s.mode)
+  const isLive = mode === 'live'
 
   const [filter, setFilter] = useState('all')
   const [search, setSearch] = useState('')
   const [verify, setVerify] = useState(null) // null | 'loading' | { valid, total, broken_at }
   const [tamperedId, setTamperedId] = useState(null)
   const [confirming, setConfirming] = useState(false)
-  const [tamperError, setTamperError] = useState(null)
+  const [liveRows, setLiveRows] = useState(null)
   const rowRefs = useRef({})
 
-  // chain order: oldest first, so each row's "prev hash" visually points at the row above it
-  const chainOrder = useMemo(() => events.slice().sort((a, b) => a.timestamp.localeCompare(b.timestamp)), [events])
+  const loadLiveRows = async () => {
+    const rows = await guard.auditRows()
+    if (rows) setLiveRows(rows)
+  }
 
-  const brokenIndex = verify && verify !== 'loading' && !verify.valid ? chainOrder.findIndex((e) => e.event_id === verify.broken_at) : -1
-  const compromisedIds = useMemo(() => {
-    if (brokenIndex < 0) return new Set()
-    return new Set(chainOrder.slice(brokenIndex).map((e) => e.event_id))
+  // the backend appends a row per state change, so refresh whenever the event stream moves
+  useEffect(() => {
+    if (!isLive) return
+    const t = setTimeout(loadLiveRows, 400)
+    return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLive, events])
+
+  // chain order: oldest first, so each row's "prev hash" visually points at the row above it
+  const chainOrder = useMemo(() => {
+    if (isLive && liveRows) return liveRows.map((e, i) => ({ ...e, _key: `${i}:${e.event_id}` }))
+    return events
+      .slice()
+      .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
+      .map((e) => ({ ...e, _key: e.event_id }))
+  }, [isLive, liveRows, events])
+
+  // verify names an event_id; when it appears twice, the backend's tamper edits the latest row
+  const brokenIndex = verify && verify !== 'loading' && !verify.valid ? chainOrder.findLastIndex((e) => e.event_id === verify.broken_at) : -1
+  const brokenKey = brokenIndex >= 0 ? chainOrder[brokenIndex]._key : null
+  const compromisedKeys = useMemo(() => {
+    if (brokenIndex < 0) return new Set()
+    return new Set(chainOrder.slice(brokenIndex).map((e) => e._key))
   }, [brokenIndex, chainOrder])
 
   const q = search.trim().toLowerCase()
@@ -49,29 +70,29 @@ export default function AuditLog() {
   )
 
   useEffect(() => {
-    if (brokenIndex < 0) return
-    rowRefs.current[verify.broken_at]?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' })
-  }, [brokenIndex, verify])
+    if (!brokenKey) return
+    rowRefs.current[brokenKey]?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' })
+  }, [brokenKey])
 
   const runVerify = async () => {
     setVerify('loading')
-    const result = await guard.verifyAudit()
+    const [result] = await Promise.all([guard.verifyAudit(), isLive ? loadLiveRows() : null])
     setVerify(result)
   }
 
   const simulateTamper = async () => {
     // a live backend cannot undo this, so ask for a second click first
-    if (!isDemo && !confirming) return setConfirming(true)
+    if (isLive && !confirming) return setConfirming(true)
     setConfirming(false)
-    setTamperError(null)
+    const target = [...chainOrder].reverse().find((e) => e.decision === 'BLOCK') || chainOrder[chainOrder.length - 1]
     try {
-      const id = await guard.tamper()
-      if (id) {
-        setTamperedId(id)
-        setVerify(null)
-      }
+      const id = await guard.tamper(target?.event_id)
+      if (!id) return
+      setTamperedId(id)
+      setVerify(null)
+      if (isLive) await loadLiveRows()
     } catch (err) {
-      setTamperError(err.message)
+      setVerify({ error: `Could not tamper on the backend: ${err.message}` })
     }
   }
 
@@ -96,11 +117,13 @@ export default function AuditLog() {
             {verify === 'loading' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />}
             Verify chain
           </button>
-          <button className="btn-ghost" onClick={simulateTamper} disabled={!!tamperedId || events.length === 0}>
-            <FlaskConical className="h-4 w-4" />
-            {confirming ? 'Confirm: edit a real row' : 'Simulate tampering'}
-          </button>
-          {isDemo && (
+          {mode !== 'connecting' && (
+            <button className="btn-ghost" onClick={simulateTamper} disabled={!!tamperedId || chainOrder.length === 0}>
+              <FlaskConical className="h-4 w-4" />
+              {confirming ? 'Confirm: edit a real row' : 'Simulate tampering'}
+            </button>
+          )}
+          {guard.canUndoTamper() && (
             <button className="btn-ghost" onClick={undo} disabled={!tamperedId}>
               <Undo2 className="h-4 w-4" />
               Undo
@@ -112,15 +135,16 @@ export default function AuditLog() {
             </button>
           )}
           <span className="ml-auto text-xs text-faint">
-            {rows.length} of {events.length} rows
+            {rows.length} of {chainOrder.length} rows
           </span>
         </div>
-
-        {confirming && (
-          <p className="mt-3 text-[13px] text-ask">This permanently edits a row in the backend's audit database. Verification will keep failing until that database is reset.</p>
+        {isLive && (
+          <p className="mt-2 text-xs text-faint">
+            On the live backend this edits a real audit row and can't be undone from here. Reset the backend's audit database to clear it.
+          </p>
         )}
-        {tamperError && <p className="mt-3 break-words text-[13px] text-block" role="alert">{tamperError}</p>}
-        {!isDemo && tamperedId && !verify && <p className="mt-3 text-[13px] text-muted">Edited {tamperedId} behind the log's back. Now verify the chain.</p>}
+
+        {isLive && tamperedId && !verify && <p className="mt-3 text-[13px] text-muted">Edited {tamperedId} behind the log's back. Now verify the chain.</p>}
 
         <VerifyBanner verify={verify} />
 
@@ -167,12 +191,12 @@ export default function AuditLog() {
             </thead>
             <tbody>
               {rows.map((e) => {
-                const isBroken = e.event_id === verify?.broken_at
-                const isCompromised = compromisedIds.has(e.event_id) && !isBroken
+                const isBroken = e._key === brokenKey
+                const isCompromised = compromisedKeys.has(e._key) && !isBroken
                 return (
                   <tr
-                    key={e.event_id}
-                    ref={(el) => (rowRefs.current[e.event_id] = el)}
+                    key={e._key}
+                    ref={(el) => (rowRefs.current[e._key] = el)}
                     onClick={() => useUi.getState().openEvent(e.event_id)}
                     onKeyDown={(ev) => {
                       if (ev.key === 'Enter' || ev.key === ' ') {
@@ -241,6 +265,12 @@ function VerifyBanner({ verify }) {
     return (
       <div className="mt-3 flex items-center gap-2 rounded-lg border border-line bg-ink/40 px-3.5 py-2.5 text-sm text-muted">
         <Loader2 className="h-4 w-4 animate-spin" /> Checking every fingerprint in the chain…
+      </div>
+    )
+  if (verify.error)
+    return (
+      <div className="mt-3 flex items-center gap-2 rounded-lg border border-block/40 bg-block/10 px-3.5 py-2.5 text-sm text-block">
+        <ShieldAlert className="h-4 w-4" /> {verify.error}
       </div>
     )
   if (verify.valid)
