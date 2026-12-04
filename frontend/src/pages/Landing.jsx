@@ -58,9 +58,9 @@ const CARDS = [
 ]
 
 const SLOTS = [
-  { x: 0, y: 0, rotateY: -10, rotateX: 5, scale: 1, opacity: 1, zIndex: 3 },
-  { x: 30, y: 24, rotateY: -18, rotateX: 7, scale: 0.9, opacity: 0.5, zIndex: 2 },
-  { x: 54, y: 42, rotateY: -24, rotateX: 9, scale: 0.82, opacity: 0.24, zIndex: 1 },
+  { x: 0, y: 0, z: 0, rotateY: -10, rotateX: 5, scale: 1, opacity: 1, zIndex: 3 },
+  { x: 30, y: 24, z: -90, rotateY: -18, rotateX: 7, scale: 0.9, opacity: 0.5, zIndex: 2 },
+  { x: 54, y: 42, z: -180, rotateY: -24, rotateX: 9, scale: 0.82, opacity: 0.24, zIndex: 1 },
 ]
 
 const TONE = {
@@ -165,7 +165,7 @@ function HeroCards() {
         {CARDS.map((card, i) => {
           const slot = (i - active + CARDS.length) % CARDS.length
           return (
-            <div key={card.id} className="absolute left-1/2 top-1/2 w-[270px] -translate-x-1/2 -translate-y-1/2 sm:w-[310px]">
+            <div key={card.id} className="absolute left-1/2 top-1/2 w-[270px] -translate-x-1/2 -translate-y-1/2 sm:w-[310px]" style={{ zIndex: 3 - slot }}>
               <motion.div
                 animate={SLOTS[slot]}
                 transition={{ type: 'spring', stiffness: 130, damping: 22 }}
@@ -188,7 +188,7 @@ function HeroCards() {
 function CardFrame({ children, borderClass = 'border-brand/25', glow }) {
   return (
     <div
-      className={`relative overflow-hidden rounded-2xl border ${borderClass} bg-raised/50 shadow-2xl shadow-black/50 backdrop-blur-xl transition-colors duration-500`}
+      className={`relative overflow-hidden rounded-2xl border ${borderClass} bg-gradient-to-br from-[#1B1628] via-[#14131C] to-[#101016] shadow-2xl shadow-black/50 backdrop-blur-xl transition-colors duration-500`}
       style={glow ? { boxShadow: `0 0 70px -18px ${glow}` } : undefined}
     >
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/[0.07] to-transparent" />

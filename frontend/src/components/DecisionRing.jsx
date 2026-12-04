@@ -81,8 +81,8 @@ export default function DecisionRing({ counts }) {
 
 function geometry(st) {
   const { w, h } = st
-  const R = Math.min(w * 0.46, h * 0.44)
-  return { cx: w / 2, cy: h * 0.47, R, rc: R * 0.2, rk: R * 0.3, rg: R * 0.9 }
+  const R = Math.min(w * 0.34, h * 0.36)
+  return { cx: w / 2, cy: h * 0.45, R, rc: R * 0.2, rk: R * 0.3, rg: R * 0.9 }
 }
 
 function polar(cx, cy, r, a) {

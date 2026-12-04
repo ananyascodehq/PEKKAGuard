@@ -24,9 +24,9 @@ export default function LiveFeed({ events }) {
   return (
     <section className="panel flex h-full min-h-[420px] flex-col" aria-label="Live event feed">
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-        <h2 className="text-sm font-medium">Live feed</h2>
-        <span className="h-1.5 w-1.5 animate-pulseDot rounded-full bg-allow" aria-hidden="true" />
-        <div className="ml-auto flex gap-0.5 rounded-lg bg-ink p-0.5" role="tablist" aria-label="Filter events">
+        <h2 className="whitespace-nowrap text-sm font-medium">Live feed</h2>
+        <span className="h-1.5 w-1.5 shrink-0 animate-pulseDot rounded-full bg-allow" aria-hidden="true" />
+        <div className="ml-auto flex shrink-0 gap-0.5 rounded-lg bg-ink p-0.5" role="tablist" aria-label="Filter events">
           {FILTERS.map((f) => (
             <button
               key={f.id}
