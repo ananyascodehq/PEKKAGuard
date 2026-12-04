@@ -34,6 +34,13 @@ export function argSummary(tool, args = {}) {
   return JSON.stringify(args)
 }
 
+/** True when the guard flagged this call because its source is quarantined. The backend makes
+ *  that an ASK (+40), the demo engine a BLOCK, so callers check the decision separately. */
+export function isQuarantineHit(e) {
+  if (!e) return false
+  return [...(e.reasons || []), ...(e.checks || []).map((c) => c.detail)].some((t) => /quarantin/i.test(t || ''))
+}
+
 /** One plain-English sentence explaining a decision. */
 export function plainReason(e) {
   if (!e) return ''
