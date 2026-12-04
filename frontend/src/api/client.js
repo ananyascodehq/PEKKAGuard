@@ -22,7 +22,7 @@ async function req(path, { method = 'GET', body, timeout = 8000 } = {}) {
 }
 
 export const api = {
-  ping: () => req('/api/stats', { timeout: 1500 }),
+  ping: () => req('/api/stats', { timeout: 1200 }),
   stats: () => req('/api/stats'),
   events: (sessionId) => req(`/api/events${sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ''}`),
   sessions: () => req('/api/sessions'),

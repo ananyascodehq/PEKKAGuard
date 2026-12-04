@@ -72,7 +72,7 @@ export default function AuditLog() {
   }
 
   return (
-    <div className="mx-auto max-w-[1300px] space-y-4">
+    <div className="mx-auto max-w-[1600px] space-y-4">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Audit log</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted">
@@ -155,7 +155,15 @@ export default function AuditLog() {
                     key={e.event_id}
                     ref={(el) => (rowRefs.current[e.event_id] = el)}
                     onClick={() => useUi.getState().openEvent(e.event_id)}
-                    className={`cursor-pointer border-b border-line/60 transition-colors hover:bg-raised/50 ${
+                    onKeyDown={(ev) => {
+                      if (ev.key === 'Enter' || ev.key === ' ') {
+                        ev.preventDefault()
+                        useUi.getState().openEvent(e.event_id)
+                      }
+                    }}
+                    tabIndex={0}
+                    aria-label={`${e.event_id}, ${e.tool}, ${e.decision.toLowerCase()}, open details`}
+                    className={`cursor-pointer border-b border-line/60 transition-colors hover:bg-raised/50 focus-visible:bg-raised/70 focus-visible:outline-offset-[-2px] ${
                       isBroken ? 'bg-block/15 ring-1 ring-inset ring-block/50' : isCompromised ? 'bg-block/[0.06]' : ''
                     }`}
                   >

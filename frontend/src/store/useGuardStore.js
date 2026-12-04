@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { RISK } from '../lib/config'
 
 const MAX_EVENTS = 400
 
@@ -100,13 +101,19 @@ export const useGuardStore = create((set, get) => ({
 
 // ---- derived selectors -----------------------------------------------------
 
+// An answered ASK ends up ALLOW or BLOCK, so the risk band is what says a person was asked.
+export function wasAsked(e) {
+  if (e.decision === 'ASK' || e.decision === 'PENDING') return true
+  return !e.guard_off && e.risk >= RISK.askFrom && e.risk < RISK.blockFrom
+}
+
 export function computeStats(events) {
   const total = events.length
   let allowed = 0, asked = 0, blocked = 0, lat = 0, latN = 0
   for (const e of events) {
-    if (e.decision === 'ALLOW') allowed++
-    else if (e.decision === 'BLOCK') blocked++
-    else asked++
+    if (wasAsked(e)) asked++
+    else if (e.decision === 'ALLOW') allowed++
+    else blocked++
     if (e.latency_ms != null) { lat += e.latency_ms; latN++ }
   }
   return { total, allowed, asked, blocked, avg_latency_ms: latN ? lat / latN : 0 }
@@ -118,7 +125,7 @@ export function buckets(events, decision, n = 24, windowS = 240) {
   const out = new Array(n).fill(0)
   const size = (windowS * 1000) / n
   for (const e of events) {
-    if (decision && e.decision !== decision && !(decision === 'ASK' && e.decision === 'PENDING')) continue
+    if (decision === 'ASK' ? !wasAsked(e) : decision && (e.decision !== decision || wasAsked(e))) continue
     const age = now - new Date(e.timestamp).getTime()
     if (age < 0 || age > windowS * 1000) continue
     const idx = n - 1 - Math.floor(age / size)

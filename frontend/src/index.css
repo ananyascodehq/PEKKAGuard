@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 @layer base {
-  html { color-scheme: dark; }
+  html { color-scheme: dark; scrollbar-gutter: stable; }
   body { font-feature-settings: 'ss01', 'cv11'; }
   ::selection { background: rgba(139, 92, 246, 0.35); }
   :focus-visible { outline: 2px solid #A78BFA; outline-offset: 2px; border-radius: 6px; }
