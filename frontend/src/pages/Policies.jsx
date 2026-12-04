@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { SkeletonCards } from '../components/Skeleton'
 import { useGuardStore } from '../store/useGuardStore'
 import { guard } from '../api/guard'
 import { toolLabel } from '../components/ui'
@@ -37,11 +37,7 @@ export default function Policies() {
         </p>
       </div>
 
-      {state.status === 'loading' && (
-        <div className="panel flex items-center gap-2 px-4 py-3.5 text-sm text-muted">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading the rules
-        </div>
-      )}
+      {state.status === 'loading' && <SkeletonCards />}
 
       {state.status === 'error' && (
         <div className="panel flex flex-wrap items-center gap-3 px-4 py-3.5 text-sm" role="alert">

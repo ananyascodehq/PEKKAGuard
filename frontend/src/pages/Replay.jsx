@@ -7,6 +7,7 @@ import { guard } from '../api/guard'
 import { DecisionBadge, RiskMeter, ToolCall } from '../components/ui'
 import { CheckBreakdown, OriginProof, DamagePreview } from '../components/Evidence'
 import { DECISION_META, clock, timeAgo, plainReason } from '../lib/format'
+import { Skeleton, SkeletonRows } from '../components/Skeleton'
 
 const AUTO_OPEN = ['BLOCK', 'ASK', 'PENDING']
 
@@ -89,9 +90,17 @@ export default function Replay() {
         <p className="mt-1 text-sm text-muted">Pick a session and press Play to see how it unfolded, step by step, and exactly where PEKKA Guard stepped in.</p>
       </div>
       <div className="grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
-        <SessionList list={list} activeId={activeId} onSelect={(id) => navigate(`/replay/${id}`)} />
+        {mode === 'connecting' ? (
+          <div className="panel overflow-hidden">
+            <SkeletonRows rows={6} />
+          </div>
+        ) : (
+          <SessionList list={list} activeId={activeId} onSelect={(id) => navigate(`/replay/${id}`)} />
+        )}
         <div className="min-w-0">
-          {session ? (
+          {mode === 'connecting' ? (
+            <Skeleton className="h-96 w-full rounded-xl" />
+          ) : session ? (
             <SessionReplay key={activeId} session={session} timeline={timeline} />
           ) : (
             <div className="panel px-5 py-10 text-center text-sm text-muted">No sessions yet. Run the attack demo from the dashboard first.</div>

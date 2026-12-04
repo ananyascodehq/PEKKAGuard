@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useGuardStore } from '../store/useGuardStore'
+import { BAND_INNER, BAND_OUTER, MARK_BOX, SPARK } from '../lib/logoPaths'
 
 const COLORS = { ALLOW: '#3DD68C', ASK: '#F5B83D', PENDING: '#F5B83D', BLOCK: '#F2555A' }
 const DEG = Math.PI / 180
@@ -177,7 +178,7 @@ function draw(ctx, st, dt, counts, pending, reduce) {
   ctx.arc(cx, cy, rc, 0, Math.PI * 2)
   ctx.fill()
   ctx.stroke()
-  drawShield(ctx, cx, cy, rc * 0.55)
+  drawMark(ctx, cx, cy, rc * 1.45)
 
   // particles
   const done = []
@@ -258,28 +259,29 @@ function draw(ctx, st, dt, counts, pending, reduce) {
   st.shards = st.shards.filter((s) => s.life > 0)
 }
 
-function drawShield(ctx, cx, cy, s) {
+let markPaths // built on first draw: Path2D only exists in the browser
+
+/** The logo, `size` px square, centred on (cx, cy). */
+function drawMark(ctx, cx, cy, size) {
+  markPaths ||= [BAND_OUTER, BAND_INNER, SPARK].map((d) => new Path2D(d))
+  const [outer, inner, spark] = markPaths
+  const { x, y, size: box } = MARK_BOX
   ctx.save()
-  ctx.translate(cx, cy)
-  ctx.strokeStyle = '#ECECF1'
-  ctx.lineWidth = 1.8
-  ctx.lineJoin = 'round'
-  ctx.beginPath()
-  ctx.moveTo(0, -s)
-  ctx.lineTo(s * 0.85, -s * 0.62)
-  ctx.lineTo(s * 0.85, s * 0.05)
-  ctx.bezierCurveTo(s * 0.85, s * 0.55, s * 0.45, s * 0.88, 0, s * 1.05)
-  ctx.bezierCurveTo(-s * 0.45, s * 0.88, -s * 0.85, s * 0.55, -s * 0.85, s * 0.05)
-  ctx.lineTo(-s * 0.85, -s * 0.62)
-  ctx.closePath()
-  ctx.stroke()
-  ctx.lineCap = 'round'
-  ctx.beginPath()
-  ctx.moveTo(-s * 0.38, s * 0.02)
-  ctx.lineTo(-s * 0.08, s * 0.32)
-  ctx.lineTo(s * 0.42, -s * 0.22)
-  ctx.strokeStyle = '#A78BFA'
-  ctx.stroke()
+  ctx.translate(cx - size / 2, cy - size / 2)
+  ctx.scale(size / box, size / box)
+  ctx.translate(-x, -y)
+  const fill = (path, from, to, stops) => {
+    const g = ctx.createLinearGradient(...from, ...to)
+    stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c))
+    ctx.fillStyle = g
+    ctx.fill(path)
+  }
+  fill(outer, [190, 110], [960, 960], ['#F5F2FF', '#B9A2FD', '#7C4DEB'])
+  fill(inner, [800, 330], [420, 1150], ['#C9B8FF', '#8B5CF6', '#5B30C9'])
+  ctx.fillStyle = '#FFFFFF'
+  ctx.shadowColor = '#A78BFA'
+  ctx.shadowBlur = 14
+  ctx.fill(spark)
   ctx.restore()
 }
 

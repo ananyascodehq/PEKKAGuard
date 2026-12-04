@@ -1,15 +1,19 @@
+import { Suspense, useEffect } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
-import Landing from './pages/Landing.jsx'
-import Dashboard from './pages/Dashboard.jsx'
-import Replay from './pages/Replay.jsx'
-import AuditLog from './pages/AuditLog.jsx'
-import Policies from './pages/Policies.jsx'
 import AppShell from './components/AppShell.jsx'
+import { PageSkeleton } from './components/Skeleton.jsx'
+import { Landing, Dashboard, Replay, AuditLog, Policies, preloadPages } from './pages/lazy.js'
 
 export default function App() {
+  // once the first page is up, fetch the others so moving between them is instant
+  useEffect(() => {
+    const t = setTimeout(preloadPages, 1200)
+    return () => clearTimeout(t)
+  }, [])
+
   return (
     <Routes>
-      <Route path="/" element={<Landing />} />
+      <Route path="/" element={<Suspense fallback={<div className="min-h-screen px-4 py-24 sm:px-6"><PageSkeleton /></div>}><Landing /></Suspense>} />
       <Route element={<AppShell />}>
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/replay" element={<Replay />} />
