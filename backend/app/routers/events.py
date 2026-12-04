@@ -2,7 +2,7 @@ from typing import Optional
 
 from fastapi import APIRouter
 
-from .. import store
+from .. import audit as audit_log, store
 from ..models import AuditVerifyResponse, GuardEvent, ReplayResponse, SessionSummary
 
 router = APIRouter(prefix="/api", tags=["events"])
@@ -26,10 +26,10 @@ def replay(session_id: str) -> ReplayResponse:
 
 @router.get("/audit", response_model=list[GuardEvent])
 def audit() -> list[GuardEvent]:
-    return store.list_events()
+    """One row per state change, oldest first (an ASK that was allowed appears twice)."""
+    return audit_log.entries()
 
 
 @router.get("/audit/verify", response_model=AuditVerifyResponse)
 def verify() -> AuditVerifyResponse:
-    # STUB until the hash chain lands in Phase 2
-    return AuditVerifyResponse(valid=True, total=len(store.list_events()), broken_at=None)
+    return audit_log.verify()

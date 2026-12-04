@@ -22,8 +22,12 @@ def resolve_path(path: str) -> tuple[Path, str]:
 
 
 def extract_text(target: Path) -> str:
-    # PDF text extraction arrives with hidden-text detection (Phase 2).
-    return target.read_bytes()[:MAX_BYTES].decode("utf-8", errors="replace")
+    """Everything an extractor sees, hidden lines included (PDFs via pypdf)."""
+    from ..content import ContentError, analyze  # local: content is shared with the guard
+    try:
+        return analyze(target).text
+    except ContentError as exc:
+        raise ToolError(str(exc)) from exc
 
 
 def read_file(args: dict) -> str:

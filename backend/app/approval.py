@@ -1,0 +1,101 @@
+"""ASK queue: PENDING calls wait for Allow/Deny (or time out to BLOCK after
+settings.approval_timeout_seconds). Also handles one-click overrides of BLOCKs,
+except hard blocks. Raw args stay in memory only: they may contain secrets."""
+import asyncio
+from collections import OrderedDict
+from dataclasses import dataclass
+
+from . import executor, store
+from .config import settings
+from .guard import secrets_pii
+from .models import ApprovalRequest, GuardEvent
+
+MAX_HELD = 500
+
+
+@dataclass
+class Held:
+    args: dict
+    hard_block: str | None
+
+
+class ApprovalError(Exception):
+    def __init__(self, status: int, detail: str):
+        super().__init__(detail)
+        self.status, self.detail = status, detail
+
+
+_held: "OrderedDict[str, Held]" = OrderedDict()
+_waiters: dict[str, asyncio.Future] = {}
+_timers: dict[str, asyncio.Task] = {}
+
+
+def hold(event: GuardEvent, args: dict, hard_block: str | None) -> None:
+    """Keep the args of a PENDING/BLOCK call so a human can still allow it."""
+    _held[event.event_id] = Held(args=args, hard_block=hard_block)
+    while len(_held) > MAX_HELD:
+        _held.popitem(last=False)
+    if event.decision == "PENDING":
+        _timers[event.event_id] = asyncio.get_running_loop().create_task(_expire(event.event_id))
+
+
+async def wait(event_id: str) -> str:
+    """For the agent: block until the human decides; returns the tool result text."""
+    loop = asyncio.get_running_loop()
+    fut = _waiters.setdefault(event_id, loop.create_future())
+    return await fut
+
+
+async def _expire(event_id: str) -> None:
+    await asyncio.sleep(settings.approval_timeout_seconds)
+    try:
+        await _finish(event_id, approve=False, by="timeout",
+                      note=f"No human decision within {settings.approval_timeout_seconds} s")
+    except ApprovalError:
+        pass  # already resolved
+
+
+async def resolve(event_id: str, body: ApprovalRequest) -> GuardEvent:
+    event = store.get_event(event_id)
+    if event is None:
+        raise ApprovalError(404, "unknown event_id")
+    held = _held.get(event_id)
+    note = f"Human note: {secrets_pii.redact(body.reason)}" if body.reason else None
+
+    if event.decision == "PENDING":
+        if body.approve and held is None:
+            raise ApprovalError(410, "request expired (server restarted); deny it instead")
+        return await _finish(event_id, body.approve, "human", note)
+    if event.decision == "BLOCK" and body.approve:
+        if held is None:
+            raise ApprovalError(410, "original call is no longer available (server restarted)")
+        if held.hard_block:
+            raise ApprovalError(403, f"hard block cannot be overridden: {held.hard_block}")
+        return await _finish(event_id, True, "human", note)
+    raise ApprovalError(409, f"event is already {event.decision}")
+
+
+async def _finish(event_id: str, approve: bool, by: str, note: str | None) -> GuardEvent:
+    event = store.get_event(event_id)
+    if event is None or event.decision not in ("PENDING", "BLOCK"):
+        raise ApprovalError(409, "event was already resolved")
+    was = event.decision
+    reasons = event.reasons + [r for r in (note, "Overridden by a human" if approve and was == "BLOCK"
+                                           else None) if r]
+    updated = event.model_copy(update={
+        "decision": "ALLOW" if approve else "BLOCK",
+        "approved_by": by, "override": approve, "reasons": reasons})
+    stored = store.update_event(updated, expected_decision=was)
+    if stored is None:
+        raise ApprovalError(409, "event was already resolved")
+
+    timer = _timers.pop(event_id, None)
+    if timer and timer is not asyncio.current_task():
+        timer.cancel()
+    held = _held.pop(event_id, None)
+    result = executor.run_tool(stored, held.args) if approve and held else executor.blocked_text(stored)
+    await executor.report(stored, "approval_resolved", result)
+    fut = _waiters.pop(event_id, None)
+    if fut and not fut.done():
+        fut.set_result(result)
+    return stored
