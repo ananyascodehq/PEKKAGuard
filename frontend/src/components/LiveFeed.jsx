@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { DECISION_META, argSummary, clock } from '../lib/format'
 import { useUi } from '../store/useUi'
+import { useGuardStore } from '../store/useGuardStore'
+import { SkeletonRows } from './Skeleton'
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -13,6 +15,7 @@ const FILTERS = [
 export default function LiveFeed({ events }) {
   const [filter, setFilter] = useState('all')
   const open = useUi((s) => s.openEvent)
+  const loading = useGuardStore((s) => s.mode === 'connecting')
   const list = useMemo(
     () =>
       events
@@ -40,7 +43,8 @@ export default function LiveFeed({ events }) {
           ))}
         </div>
       </div>
-      <ol className="flex-1 overflow-y-auto font-mono text-[12px]">
+      {loading && <SkeletonRows rows={7} className="flex-1 overflow-hidden" />}
+      <ol className={`flex-1 overflow-y-auto font-mono text-[12px] ${loading ? 'hidden' : ''}`}>
         <AnimatePresence initial={false}>
           {list.map((e) => {
             const m = DECISION_META[e.decision] || DECISION_META.ALLOW

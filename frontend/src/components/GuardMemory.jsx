@@ -6,6 +6,7 @@ import { useGuardStore } from '../store/useGuardStore'
 import { api } from '../api/client'
 import { API_URL } from '../lib/config'
 import { timeAgo } from '../lib/format'
+import { Skeleton, SkeletonRows } from './Skeleton'
 
 export default function GuardMemory() {
   const live = useGuardStore((s) => s.mode === 'live')
@@ -19,13 +20,16 @@ export default function GuardMemory() {
 
 function Quarantine() {
   const entries = useGuardStore((s) => s.quarantine)
+  const loading = useGuardStore((s) => s.mode === 'connecting')
   return (
     <section className="panel min-w-0" aria-labelledby="quarantine-title">
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
         <h2 id="quarantine-title" className="text-sm font-medium">Quarantined sources</h2>
         <span className="text-xs tabular-nums text-faint">{entries.length}</span>
       </div>
-      {entries.length === 0 ? (
+      {loading ? (
+        <SkeletonRows rows={2} />
+      ) : entries.length === 0 ? (
         <p className="px-4 py-5 text-sm text-muted">Nothing yet. A document or domain that carries a hidden instruction is remembered here.</p>
       ) : (
         <ul className="max-h-64 divide-y divide-line/60 overflow-y-auto">
@@ -45,8 +49,9 @@ function Quarantine() {
 
 function Evaluation() {
   const [pct, setPct] = useState(null)
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
-    api.stats().then((s) => setPct(s?.attacks_blocked_pct ?? 0)).catch(() => {})
+    api.stats().then((s) => setPct(s?.attacks_blocked_pct ?? 0)).catch(() => setFailed(true))
   }, [])
 
   return (
@@ -58,9 +63,9 @@ function Evaluation() {
           <span className="ml-2 text-sm text-muted">of test attacks caught</span>
         </p>
       ) : (
-        <p className="mt-2 text-sm text-muted">
-          {pct === null ? 'Not available.' : <>No result yet. Run <code className="font-mono text-[13px] text-fg">python scripts/run_eval.py</code> in backend.</>}
-        </p>
+        <div className="mt-2 text-sm text-muted">
+          {pct === null ? (failed ? 'Not available.' : <Skeleton className="h-8 w-40" />) : <>No result yet. Run <code className="font-mono text-[13px] text-fg">python scripts/run_eval.py</code> in backend.</>}
+        </div>
       )}
       <a href={`${API_URL}/eval`} target="_blank" rel="noreferrer" className="btn-ghost mt-3 self-start">
         <ExternalLink className="h-4 w-4" />

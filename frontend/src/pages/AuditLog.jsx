@@ -5,6 +5,7 @@ import { useUi } from '../store/useUi'
 import { guard } from '../api/guard'
 import { DecisionBadge, ToolCall } from '../components/ui'
 import { DECISION_META, argSummary, clock } from '../lib/format'
+import { Skeleton } from '../components/Skeleton'
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -27,10 +28,12 @@ export default function AuditLog() {
   const [confirming, setConfirming] = useState(false)
   const [liveRows, setLiveRows] = useState(null)
   const rowRefs = useRef({})
+  const [rowsFailed, setRowsFailed] = useState(false)
 
   const loadLiveRows = async () => {
     const rows = await guard.auditRows()
     if (rows) setLiveRows(rows)
+    else setRowsFailed(true)
   }
 
   // the backend appends a row per state change, so refresh whenever the event stream moves
@@ -73,6 +76,8 @@ export default function AuditLog() {
     if (!brokenKey) return
     rowRefs.current[brokenKey]?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' })
   }, [brokenKey])
+
+  const loading = mode === 'connecting' || (isLive && !liveRows && !rowsFailed)
 
   const runVerify = async () => {
     setVerify('loading')
@@ -190,7 +195,17 @@ export default function AuditLog() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((e) => {
+              {loading &&
+                Array.from({ length: 8 }, (_, i) => (
+                  <tr key={`loading-${i}`} className="border-b border-line/60">
+                    {Array.from({ length: 8 }, (_, c) => (
+                      <Td key={c}>
+                        <Skeleton className={`h-3 ${c === 3 ? 'w-40' : 'w-14'}`} />
+                      </Td>
+                    ))}
+                  </tr>
+                ))}
+              {!loading && rows.map((e) => {
                 const isBroken = e._key === brokenKey
                 const isCompromised = compromisedKeys.has(e._key) && !isBroken
                 return (
@@ -233,7 +248,7 @@ export default function AuditLog() {
                   </tr>
                 )
               })}
-              {rows.length === 0 && (
+              {!loading && rows.length === 0 && (
                 <tr>
                   <td colSpan={8} className="px-4 py-10 text-center text-sm text-muted">
                     Nothing matches this filter.

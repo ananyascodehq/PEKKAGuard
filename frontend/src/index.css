@@ -20,8 +20,35 @@
   .btn-primary { @apply btn bg-fg text-ink hover:bg-white; }
   .btn-brand { @apply btn bg-brand text-white hover:bg-brand-soft; }
   .btn-ghost { @apply btn border border-line text-fg hover:border-line-strong hover:bg-raised; }
+  /* logo tile: dark violet glass with a lit top edge */
+  .logo-tile {
+    background:
+      linear-gradient(160deg, #1C1630, #0E0C17 70%) padding-box,
+      linear-gradient(160deg, rgba(196,181,253,0.55), rgba(139,92,246,0.12) 45%, rgba(91,48,201,0.4)) border-box;
+    border: 1px solid transparent;
+    box-shadow: 0 6px 18px -8px rgba(139,92,246,0.65), inset 0 1px 0 rgba(255,255,255,0.06);
+  }
+  /* loading placeholder with a slow light sweep */
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    background: #1A1A23;
+  }
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(167,139,250,0.13), transparent);
+    transform: translateX(-100%);
+    animation: shimmer 1.5s ease-in-out infinite;
+  }
+  .page-enter { animation: pageEnter 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
   .chip { @apply inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium; }
 }
+
+@keyframes shimmer { to { transform: translateX(100%); } }
+/* no transform in the end state: it would re-anchor sticky and fixed children */
+@keyframes pageEnter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 /* subtle grain + grid used on landing */
 .grid-fade {

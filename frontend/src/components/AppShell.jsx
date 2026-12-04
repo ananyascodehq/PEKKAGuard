@@ -1,5 +1,6 @@
-import { useEffect } from 'react'
-import { NavLink, Outlet, Link } from 'react-router-dom'
+import { Suspense, useEffect } from 'react'
+import { NavLink, Outlet, Link, useLocation } from 'react-router-dom'
+import { PageSkeleton, Skeleton } from './Skeleton'
 import { LayoutDashboard, History, ScrollText, ShieldOff, ShieldCheck, Users } from 'lucide-react'
 import { Logo } from './ui'
 import { useGuardStore } from '../store/useGuardStore'
@@ -19,6 +20,8 @@ export default function AppShell() {
   const connected = useGuardStore((s) => s.connected)
   const guardEnabled = useGuardStore((s) => s.guardEnabled)
   const pending = useGuardStore((s) => s.pendingIds.length)
+  // first part of the path: switching replay sessions is not a new page
+  const page = useLocation().pathname.split('/')[1]
 
   useEffect(() => {
     initData()
@@ -58,7 +61,8 @@ export default function AppShell() {
             <ConnectionPill mode={mode} connected={connected} />
           </div>
           <div className="ml-auto flex items-center gap-3">
-            <GuardToggle enabled={guardEnabled} />
+            {/* never show a guard state before the real one is known */}
+            {mode === 'connecting' ? <Skeleton className="h-[34px] w-36 rounded-lg" /> : <GuardToggle enabled={guardEnabled} />}
           </div>
         </header>
         {!guardEnabled && (
@@ -68,7 +72,11 @@ export default function AppShell() {
           </div>
         )}
         <main className="px-4 py-5 sm:px-6">
-          <Outlet />
+          <div key={page} className="page-enter">
+            <Suspense fallback={<PageSkeleton />}>
+              <Outlet />
+            </Suspense>
+          </div>
         </main>
       </div>
 
@@ -112,11 +120,18 @@ function ConnectionCard({ mode, connected }) {
   return (
     <div className="rounded-lg border border-line p-3 text-xs text-muted">
       <ConnectionPill mode={mode} connected={connected} />
+      {mode === 'connecting' ? (
+        <div className="mt-3 space-y-2">
+          <Skeleton className="h-2.5 w-full" />
+          <Skeleton className="h-2.5 w-2/3" />
+        </div>
+      ) : (
       <p className="mt-2 leading-relaxed">
         {mode === 'live'
           ? 'Connected to the guard proxy. Every event here is real.'
           : 'Backend not reachable, so this runs on built-in demo data. Same screens, same flow.'}
       </p>
+      )}
     </div>
   )
 }

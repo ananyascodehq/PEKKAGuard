@@ -1,17 +1,6 @@
 import { DECISION_META, TOOL_META, argSummary } from '../lib/format'
 
-export function Logo({ className = '', withText = true }) {
-  return (
-    <span className={`inline-flex items-center gap-2.5 ${className}`}>
-      <svg viewBox="0 0 32 32" className="h-7 w-7 shrink-0" aria-hidden="true">
-        <rect width="32" height="32" rx="8" fill="#15151D" stroke="#2F2F3B" />
-        <path d="M16 5.5l8.6 3.4v6.3c0 5.4-3.6 9.6-8.6 11.3-5-1.7-8.6-5.9-8.6-11.3V8.9L16 5.5z" fill="none" stroke="#8B5CF6" strokeWidth="2.1" strokeLinejoin="round" />
-        <path d="M11.8 15.2h8.4M13.2 18.8h5.6" stroke="#ECECF1" strokeWidth="1.9" strokeLinecap="round" />
-      </svg>
-      {withText && <span className="text-[15px] font-semibold tracking-tight">PEKKA Guard</span>}
-    </span>
-  )
-}
+export { Logo, LogoMark } from './Logo'
 
 export function DecisionBadge({ decision, size = 'sm', guardOff }) {
   const m = DECISION_META[decision] || DECISION_META.ALLOW
