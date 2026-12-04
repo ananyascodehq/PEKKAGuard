@@ -54,10 +54,14 @@ export default function Replay() {
   const fallbackId = sessions.ses_041 ? 'ses_041' : list[0]?.id || null
   const activeId = paramId || fallbackId
 
+  const replayFetched = useRef(new Set())
   useEffect(() => {
-    if (!activeId || mode !== 'live') return
+    if (!activeId || mode !== 'live' || replayFetched.current.has(activeId)) return
+    const sess = sessions[activeId]
+    const hasMessages = (sess?.messages?.length ?? 0) > 0
     const hasEvents = events.some((e) => e.session_id === activeId)
-    if (hasEvents) return
+    if (hasMessages && hasEvents) return
+    replayFetched.current.add(activeId)
     guard.replay(activeId).then((data) => {
       if (!data) return
       const evs = Array.isArray(data) ? data : data.events || []
