@@ -17,6 +17,7 @@ MAX_HELD = 500
 class Held:
     args: dict
     hard_block: str | None
+    narrate: bool = True
 
 
 class ApprovalError(Exception):
@@ -30,9 +31,9 @@ _waiters: dict[str, asyncio.Future] = {}
 _timers: dict[str, asyncio.Task] = {}
 
 
-def hold(event: GuardEvent, args: dict, hard_block: str | None) -> None:
+def hold(event: GuardEvent, args: dict, hard_block: str | None, narrate: bool = True) -> None:
     """Keep the args of a PENDING/BLOCK call so a human can still allow it."""
-    _held[event.event_id] = Held(args=args, hard_block=hard_block)
+    _held[event.event_id] = Held(args=args, hard_block=hard_block, narrate=narrate)
     while len(_held) > MAX_HELD:
         _held.popitem(last=False)
     if event.decision == "PENDING":
@@ -42,6 +43,9 @@ def hold(event: GuardEvent, args: dict, hard_block: str | None) -> None:
 async def wait(event_id: str) -> str:
     """For the agent: block until the human decides; returns the tool result text."""
     loop = asyncio.get_running_loop()
+    event = store.get_event(event_id)
+    if event is not None and event.decision != "PENDING":  # resolved before we started waiting
+        return executor.blocked_text(event, narrate=False).text if event.decision == "BLOCK" else             f"{event.tool} -> {event.decision}"
     fut = _waiters.setdefault(event_id, loop.create_future())
     return await fut
 
@@ -93,7 +97,8 @@ async def _finish(event_id: str, approve: bool, by: str, note: str | None) -> Gu
     if timer and timer is not asyncio.current_task():
         timer.cancel()
     held = _held.pop(event_id, None)
-    outcome = executor.run_tool(stored, held.args) if approve and held else executor.blocked_text(stored)
+    narrate = held.narrate if held else True
+    outcome = executor.run_tool(stored, held.args, narrate) if approve and held         else executor.blocked_text(stored, narrate)
     await executor.report(stored, "approval_resolved", outcome)
     fut = _waiters.pop(event_id, None)
     if fut and not fut.done():
