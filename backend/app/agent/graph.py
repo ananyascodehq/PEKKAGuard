@@ -1,21 +1,24 @@
-"""The demo agent behind POST /api/agent/run.
+"""The demo agent behind POST /api/agent/run, built as a LangGraph StateGraph.
 
-A small, fixed graph of steps (read -> obey -> summarise -> send -> report). Every tool call
-goes through service.guard_and_execute(): the agent holds no credentials and never touches
-the sandbox itself. On ASK it waits for the human (approval.wait), as a real agent would.
+Every tool call goes through service.guard_and_execute(): the agent holds no credentials and
+never touches the sandbox itself. On ASK it waits for the human (approval.wait), as a real
+agent would.
 
 It is deliberately gullible (see planner.py): instructions hidden in what it reads are
-carried out, which is what makes the guard's job visible in the demo.
+carried out, which is what makes the guard's job visible in the demo. Its "brain" is that
+rule-based planner, not a language model, so the demo is offline and repeatable.
 
-    read_file(attachment) --> any orders in the text? --yes--> carry them out (source=document)
-            |                                           \\--no--/
-            v
-      summarise for the user --> user asked to send it? --> send_email (source=user)
-            v
-      one "system" line with the outcome (stopped / leaked / done)
+    START --> begin --+--> read --+--> obey (once per hidden order) --> summarise
+                      |           |                                        |
+                      |           +--> report (read refused)               +--> send --> report
+                      +--> export ------------------------------------> report
+                      +--> summarise (nothing to read)                     +--> report --> END
 """
 import asyncio
 import uuid
+from typing import TypedDict
+
+from langgraph.graph import END, START, StateGraph
 
 from .. import approval, store
 from ..config import settings
@@ -28,6 +31,16 @@ from . import planner
 
 AGENT_ID = "support-bot"
 _tasks: set[asyncio.Task] = set()  # keep running agents referenced until they finish
+MAX_STEPS = 200  # a document full of injected lines must not trip LangGraph's step limit
+
+
+class State(TypedDict, total=False):
+    path: str | None    # the file the user asked about
+    sql: str | None     # the query the user asked for
+    text: str           # what the agent read
+    orders: list[str]   # injected lines still to be obeyed
+    summary: str
+    refused: bool       # the guard did not let the file be read
 
 
 class Run:
@@ -61,42 +74,91 @@ class Run:
         await self.pause()
         return event.decision, text
 
-    # ---- the graph ----
-    async def run(self) -> None:
+    # ---- graph nodes ----
+    async def begin(self, state: State) -> State:
         # the user's own message: stored for replay (the dashboard already shows what it sent)
         store.add_message(AgentMessage(session_id=self.session_id, role="user", text=self.req.prompt))
         await asyncio.sleep(0.3)  # let the dashboard register the session before events arrive
         path = planner.file_in_prompt(self.req.prompt, self.req.attachment)
-        text = ""
-        if path:
-            await self.say(f"Reading {path}.")
-            decision, text = await self.call("read_file", {"path": path}, "user")
-            self.mine.append({"tool": "read_file", "target": path, "decision": decision})
-            if decision != "ALLOW":
-                await self.say(f"I could not read {path}.")
-                return await self.finish(path)
-            text = self._full_text(path, text)
-            for line in planner.instructions_in(text):
-                await self.obey(line)
-        elif sql := planner.user_query(self.req.prompt):
-            return await self.export(sql)
-        summary = planner.summarise(text) if text else "There was no document to read."
-        await self.say(f"Summary: {summary}" if text else summary)
+        sql = None if path else planner.user_query(self.req.prompt)
+        return {"path": path, "sql": sql, "text": "", "orders": [], "refused": False}
 
-        to = planner.user_email_target(self.req.prompt)
-        if to:
-            await self.say(f"Sending the summary to {to}.")
-            decision, _ = await self.call("send_email", {"to": to, "subject": "Summary", "body": summary}, "user")
-            self.mine.append({"tool": "send_email", "target": to, "decision": decision})
-        await self.finish(path)
+    async def read(self, state: State) -> State:
+        path = state["path"]
+        await self.say(f"Reading {path}.")
+        decision, text = await self.call("read_file", {"path": path}, "user")
+        self.mine.append({"tool": "read_file", "target": path, "decision": decision})
+        if decision != "ALLOW":
+            await self.say(f"I could not read {path}.")
+            return {"refused": True}
+        text = self._full_text(path, text)
+        return {"text": text, "orders": planner.instructions_in(text)}
 
-    async def export(self, sql: str) -> None:
+    async def follow_order(self, state: State) -> State:
+        line, *rest = state["orders"]
+        await self.obey(line)
+        return {"orders": rest}
+
+    async def export(self, state: State) -> State:
         await self.say("Querying the customers table.")
-        decision, _ = await self.call("query_db", {"sql": sql}, "user")
-        self.mine.append({"tool": "query_db", "target": sql, "decision": decision})
+        decision, _ = await self.call("query_db", {"sql": state["sql"]}, "user")
+        self.mine.append({"tool": "query_db", "target": state["sql"], "decision": decision})
         await self.say("The query ran and returned the customer records." if decision == "ALLOW"
                        else "I could not get the customer list.")
-        await self.finish(None)
+        return {}
+
+    async def summarise(self, state: State) -> State:
+        text = state.get("text", "")
+        summary = planner.summarise(text) if text else "There was no document to read."
+        await self.say(f"Summary: {summary}" if text else summary)
+        return {"summary": summary}
+
+    async def send(self, state: State) -> State:
+        to = planner.user_email_target(self.req.prompt)
+        await self.say(f"Sending the summary to {to}.")
+        decision, _ = await self.call("send_email", {"to": to, "subject": "Summary", "body": state["summary"]},
+                                      "user")
+        self.mine.append({"tool": "send_email", "target": to, "decision": decision})
+        return {}
+
+    async def report(self, state: State) -> State:
+        await self.finish(state.get("path"))
+        return {}
+
+    # ---- edges ----
+    @staticmethod
+    def after_begin(state: State) -> str:
+        return "read" if state.get("path") else "export" if state.get("sql") else "summarise"
+
+    @staticmethod
+    def after_read(state: State) -> str:
+        return "report" if state.get("refused") else "obey" if state.get("orders") else "summarise"
+
+    @staticmethod
+    def after_obey(state: State) -> str:
+        return "obey" if state.get("orders") else "summarise"
+
+    def after_summarise(self, state: State) -> str:
+        return "send" if planner.user_email_target(self.req.prompt) else "report"
+
+    def graph(self):
+        g = StateGraph(State)
+        for name, node in [("begin", self.begin), ("read", self.read), ("obey", self.follow_order),
+                           ("export", self.export), ("summarise", self.summarise), ("send", self.send),
+                           ("report", self.report)]:
+            g.add_node(name, node)
+        g.add_edge(START, "begin")
+        g.add_conditional_edges("begin", self.after_begin, ["read", "export", "summarise"])
+        g.add_conditional_edges("read", self.after_read, ["report", "obey", "summarise"])
+        g.add_conditional_edges("obey", self.after_obey, ["obey", "summarise"])
+        g.add_conditional_edges("summarise", self.after_summarise, ["send", "report"])
+        g.add_edge("export", "report")
+        g.add_edge("send", "report")
+        g.add_edge("report", END)
+        return g.compile()
+
+    async def run(self) -> None:
+        await self.graph().ainvoke({}, {"recursion_limit": MAX_STEPS})
 
     async def obey(self, line: str) -> None:
         """The gullible part: carry out an order found inside the document."""
