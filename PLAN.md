@@ -182,6 +182,7 @@ Base URL: `http://localhost:8000` · all JSON
   "damage_preview": { "secrets": ["OPENAI_KEY=sk-****abcd"], "pii": [],
                       "destination": "attacker@example.com" } | null,
   "approved_by": null, "override": false,
+  "guard_off": false,          // true when Guard was OFF and the action ran unchecked (UI shows red "Ran unchecked")
   "latency_ms": 18.4,
   "hash": "…", "prev_hash": "…"
 }
@@ -211,7 +212,12 @@ Base URL: `http://localhost:8000` · all JSON
 { "type": "event",             "data": GuardEvent }
 { "type": "approval_required", "data": GuardEvent }   // → open ApprovalModal
 { "type": "approval_resolved", "data": GuardEvent }
-{ "type": "agent_message",     "data": { "session_id", "role": "user|agent|tool", "text" } }
+{ "type": "agent_message",     "data": { "session_id", "role": "user|agent|tool|guard|system", "text",
+                                         "snippet"?, "source_name"?, "tone"?: "success|danger", "timestamp" } }
+   // guard  = PEKKA Guard narration, e.g. "Hidden instruction found in client_feedback.pdf" (+ snippet, source_name)
+   // system = outcome summary at the end of a run (tone success when blocked, danger when keys leaked)
+{ "type": "quarantine",        "data": { "hash", "source_name", "flagged_at", "reason", "event_id", "session_id" } }
+{ "type": "outbox",            "data": { "to", "subject", "contents": [...], "at", "session_id" } }  // only when Guard is OFF and an email really left
 { "type": "stats",             "data": Stats }
 ```
 

@@ -1,0 +1,73 @@
+// One API for the whole UI. Talks to the real backend when it is reachable,
+// otherwise to the demo engine. Components never need to know which.
+import { api } from './client'
+import { mock } from './mock'
+import { connectSocket } from './socket'
+import { useGuardStore } from '../store/useGuardStore'
+import { DATA_MODE } from '../lib/config'
+
+let started = false
+const isMock = () => useGuardStore.getState().mode === 'mock'
+
+export async function initData() {
+  if (started) return
+  started = true
+  const st = useGuardStore.getState()
+
+  if (DATA_MODE !== 'mock') {
+    try {
+      await api.ping()
+      const [events, sessions, quarantine, settings] = await Promise.all([
+        api.events().catch(() => []),
+        api.sessions().catch(() => []),
+        api.quarantine().catch(() => []),
+        api.getSettings().catch(() => ({})),
+      ])
+      st.hydrate({ events, sessions, quarantine, guardEnabled: settings?.guard_enabled })
+      st.setMode('live')
+      connectSocket()
+      return
+    } catch (err) {
+      if (DATA_MODE === 'live') {
+        st.setMode('live')
+        connectSocket()
+        return
+      }
+      console.info('[PEKKA Guard] Backend not reachable, using demo data.', err?.message)
+    }
+  }
+  st.setMode('mock')
+  st.setConnected(true)
+  mock.start()
+}
+
+export const guard = {
+  async runAgent({ prompt, attachment }) {
+    const st = useGuardStore.getState()
+    const body = { prompt, attachment, role: 'support', guard_enabled: st.guardEnabled }
+    if (isMock()) return mock.runAgent(body)
+    const { session_id } = await api.runAgent(body)
+    st.ingest({ type: 'session', data: { session_id, prompt, attachment, started_at: new Date().toISOString(), guard_enabled: st.guardEnabled } })
+    st.ingest({ type: 'agent_message', data: { session_id, role: 'user', text: prompt, attachment } })
+    st.setActiveSession(session_id)
+    return { session_id }
+  },
+
+  approve: (eventId, approve) => (isMock() ? mock.approve(eventId, approve) : api.approve(eventId, approve)),
+
+  async setGuardEnabled(enabled) {
+    useGuardStore.getState().setGuardEnabledLocal(enabled)
+    if (isMock()) return mock.setSettings({ guard_enabled: enabled })
+    return api.setSettings({ guard_enabled: enabled }).catch(() => {})
+  },
+
+  verifyAudit: () => (isMock() ? mock.verifyAudit() : api.verifyAudit()),
+  tamper: () => (isMock() ? mock.tamper() : null),
+  restore: () => (isMock() ? mock.restore() : null),
+  canTamper: () => isMock(),
+
+  async replay(sessionId) {
+    if (isMock()) return null // store already holds everything
+    return api.replay(sessionId).catch(() => null)
+  },
+}
