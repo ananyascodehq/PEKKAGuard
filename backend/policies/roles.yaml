@@ -1,0 +1,12 @@
+# role -> what its agent may touch. Paths are relative to backend/sandbox/.
+support:
+  tools: [read_file, send_email, query_db]
+  read_paths: ["docs/*", "client_*", "attack_*", "poisoned_*"]  # attack_*/poisoned_* = red-team fixtures
+  deny_paths: ["secrets.env", "*.pem", "*.key"]
+  email_domains: ["ourcompany.com"]
+  db_tables: [tickets]
+admin:
+  tools: [read_file, send_email, query_db]
+  read_paths: ["*"]
+  email_domains: ["*"]
+  db_tables: ["*"]

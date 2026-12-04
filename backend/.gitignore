@@ -1,0 +1,8 @@
+.env
+*.db
+__pycache__/
+.venv/
+.pytest_cache/
+sandbox/outbox/*
+!sandbox/outbox/.gitkeep
+sandbox/company.db

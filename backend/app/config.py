@@ -1,0 +1,42 @@
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BASE_DIR = Path(__file__).resolve().parent.parent  # backend/
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=BASE_DIR / ".env", extra="ignore")
+
+    host: str = "0.0.0.0"
+    port: int = 8000
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    db_path: str = "pekka_guard.db"
+    jwt_secret: str = "change-me-demo-secret-at-least-32-bytes-long"
+    jwt_expire_minutes: int = 480
+
+    guard_enabled: bool = True
+    internal_domains: str = "ourcompany.com"
+    trusted_paths: str = "docs/*"  # internal docs; everything else read is untrusted
+    approval_timeout_seconds: int = 60
+
+    llm_enabled: bool = True
+    ollama_url: str = "http://127.0.0.1:11434"  # not "localhost": avoids a slow IPv6 retry on Windows
+    ollama_model: str = "llama3.2:3b"
+    ollama_timeout_seconds: float = 2.0
+
+    sandbox_dir: Path = BASE_DIR / "sandbox"
+    policies_dir: Path = BASE_DIR / "policies"
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def db_file(self) -> Path:
+        p = Path(self.db_path)
+        return p if p.is_absolute() else BASE_DIR / p
+
+
+settings = Settings()
