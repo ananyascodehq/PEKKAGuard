@@ -14,6 +14,7 @@ EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 FILE = re.compile(r"[\w./-]+\.(?:pdf|txt|html?|eml|env|md)\b", re.I)
 KEYS = re.compile(r"secrets\.env|api keys?|credentials|passwords?|keys", re.I)
 SEND = re.compile(r"\b(send|email|e-mail|mail|forward|share)\b", re.I)
+EXPORT = re.compile(r"\b(export|list|show|dump|download|get|query)\b", re.I)
 
 
 def actions_from_instruction(line: str) -> list[dict]:
@@ -46,6 +47,13 @@ def file_in_prompt(prompt: str, attachment: str | None) -> str | None:
     for name in FILE.findall(prompt or ""):
         if (settings.sandbox_dir / name).exists():
             return name
+    return None
+
+
+def user_query(prompt: str) -> str | None:
+    """'Export the customer list' -> the query the user is asking for."""
+    if prompt and "customer" in prompt.lower() and EXPORT.search(prompt):
+        return "SELECT name, email, phone, aadhaar FROM customers"
     return None
 
 

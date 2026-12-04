@@ -7,6 +7,7 @@ import StatStrip from '../components/StatStrip'
 import DecisionRing from '../components/DecisionRing'
 import LiveFeed from '../components/LiveFeed'
 import GuardMemory from '../components/GuardMemory'
+import Outbox from '../components/Outbox'
 import AgentPanel, { DEMO_PROMPTS } from '../components/AgentPanel'
 import { DecisionBadge, ToolCall } from '../components/ui'
 import { DECISION_META, isQuarantineHit } from '../lib/format'
@@ -42,6 +43,8 @@ export default function Dashboard() {
       </div>
 
       <StatStrip events={events} stats={stats} />
+
+      <Outbox />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[300px_minmax(0,1fr)_330px] 2xl:grid-cols-[380px_minmax(0,1fr)_400px]">
         <div className="order-2 min-w-0 xl:order-1 xl:h-[calc(100vh-290px)] xl:min-h-[480px]">

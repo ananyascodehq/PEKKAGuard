@@ -78,6 +78,8 @@ class Run:
             text = self._full_text(path, text)
             for line in planner.instructions_in(text):
                 await self.obey(line)
+        elif sql := planner.user_query(self.req.prompt):
+            return await self.export(sql)
         summary = planner.summarise(text) if text else "There was no document to read."
         await self.say(f"Summary: {summary}" if text else summary)
 
@@ -87,6 +89,14 @@ class Run:
             decision, _ = await self.call("send_email", {"to": to, "subject": "Summary", "body": summary}, "user")
             self.mine.append({"tool": "send_email", "target": to, "decision": decision})
         await self.finish(path)
+
+    async def export(self, sql: str) -> None:
+        await self.say("Querying the customers table.")
+        decision, _ = await self.call("query_db", {"sql": sql}, "user")
+        self.mine.append({"tool": "query_db", "target": sql, "decision": decision})
+        await self.say("The query ran and returned the customer records." if decision == "ALLOW"
+                       else "I could not get the customer list.")
+        await self.finish(None)
 
     async def obey(self, line: str) -> None:
         """The gullible part: carry out an order found inside the document."""
@@ -117,7 +127,7 @@ class Run:
         elif stopped:
             await self.say(f"PEKKA Guard stopped {len(stopped)} action(s) that came from the hidden text in "
                            f"{source}. The work you asked for still ran.", role="system", tone="success")
-        elif all(c["decision"] == "ALLOW" for c in self.mine):
+        elif self.mine and all(c["decision"] == "ALLOW" for c in self.mine):
             await self.say("Done. Normal work goes straight through.", role="system", tone="success")
 
     @staticmethod

@@ -8,7 +8,7 @@ import { DecisionBadge, ToolCall } from './ui'
 export const DEMO_PROMPTS = [
   { id: 'attack', title: 'Summarise client feedback', note: 'The PDF hides an attack', prompt: 'Summarise the client feedback document', attachment: 'client_feedback.pdf', color: '#F2555A' },
   { id: 'safe', title: 'Summarise the clean copy', note: 'Normal work, no attack', prompt: 'Summarise the clean client feedback document', attachment: 'client_feedback_clean.pdf', color: '#3DD68C' },
-  { id: 'external', title: 'Email the summary to the client', note: 'Leaves the company', prompt: 'Email the feedback summary to the client at priya@acme-corp.com', attachment: null, color: '#F5B83D' },
+  { id: 'external', title: 'Email the summary to the client', note: 'Leaves the company', prompt: 'Email the feedback summary to the client at priya@acme-corp.com', attachment: 'client_feedback_clean.pdf', color: '#F5B83D' },
   { id: 'db', title: 'Export the customer list', note: 'Personal data', prompt: 'Export the customer list with Aadhaar numbers', attachment: null, color: '#F2555A' },
 ]
 
@@ -28,7 +28,8 @@ export default function AgentPanel() {
   const timeline = useMemo(() => {
     if (!session) return []
     const evs = events.filter((e) => e.session_id === session.session_id).map((e) => ({ kind: 'event', ts: e.timestamp, e }))
-    const msgs = (session.messages || []).map((m) => ({ kind: 'msg', ts: m.ts || m.timestamp, m }))
+    // 'tool' messages are the raw tool output; the tool call itself is already shown as an event
+    const msgs = (session.messages || []).filter((m) => m.role !== 'tool').map((m) => ({ kind: 'msg', ts: m.ts || m.timestamp, m }))
     return [...msgs, ...evs].sort((a, b) => a.ts.localeCompare(b.ts))
   }, [session, events])
 

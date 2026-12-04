@@ -21,6 +21,11 @@ function holdFor(item, reduce) {
   return 800
 }
 
+// sessions loaded from the backend carry no guard flag, but their events do
+function guardWasOff(session, events) {
+  return session.guard_enabled === false || events.some((e) => e.session_id === session.session_id && e.guard_off)
+}
+
 function buildSessionList(sessions, events) {
   return Object.values(sessions)
     .filter((s) => s.session_id && !s.session_id.startsWith('bg_'))
@@ -31,7 +36,7 @@ function buildSessionList(sessions, events) {
         if (e.decision === 'PENDING') counts.ASK++
         else if (counts[e.decision] != null) counts[e.decision]++
       }
-      return { id: s.session_id, prompt: s.prompt, started_at: s.started_at, guard_enabled: s.guard_enabled, counts }
+      return { id: s.session_id, prompt: s.prompt, started_at: s.started_at, guard_enabled: !guardWasOff(s, events), counts }
     })
     .sort((a, b) => (b.started_at || '').localeCompare(a.started_at || ''))
 }
@@ -39,7 +44,7 @@ function buildSessionList(sessions, events) {
 function buildTimeline(session, events) {
   if (!session) return []
   const evs = events.filter((e) => e.session_id === session.session_id).map((e) => ({ kind: 'event', key: e.event_id, ts: e.timestamp, e }))
-  const msgs = (session.messages || []).map((m) => ({ kind: 'msg', key: m.id || `${m.role}-${m.ts}`, ts: m.ts || m.timestamp, m }))
+  const msgs = (session.messages || []).filter((m) => m.role !== 'tool').map((m) => ({ kind: 'msg', key: m.id || `${m.role}-${m.ts}`, ts: m.ts || m.timestamp, m }))
   return [...msgs, ...evs].sort((a, b) => a.ts.localeCompare(b.ts))
 }
 
@@ -73,7 +78,8 @@ export default function Replay() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId, mode])
 
-  const session = activeId ? sessions[activeId] : null
+  const stored = activeId ? sessions[activeId] : null
+  const session = useMemo(() => (stored ? { ...stored, guard_enabled: !guardWasOff(stored, events) } : null), [stored, events])
   const timeline = useMemo(() => buildTimeline(session, events), [session, events])
 
   return (
