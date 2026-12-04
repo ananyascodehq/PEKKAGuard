@@ -55,6 +55,16 @@ export const guard = {
 
   approve: (eventId, approve) => (isMock() ? mock.approve(eventId, approve) : api.approve(eventId, approve)),
 
+  /** One-click override of a block. The backend refuses hard blocks. */
+  async override(eventId) {
+    if (isMock()) return mock.override(eventId)
+    const event = await api.approve(eventId, true)
+    useGuardStore.getState().ingest({ type: 'approval_resolved', data: event })
+    return event
+  },
+
+  policies: () => (isMock() ? Promise.resolve(mock.policies()) : api.policies()),
+
   async setGuardEnabled(enabled) {
     useGuardStore.getState().setGuardEnabledLocal(enabled)
     if (isMock()) return mock.setSettings({ guard_enabled: enabled })

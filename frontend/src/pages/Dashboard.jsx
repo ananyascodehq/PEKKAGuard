@@ -6,6 +6,7 @@ import { guard } from '../api/guard'
 import StatStrip from '../components/StatStrip'
 import DecisionRing from '../components/DecisionRing'
 import LiveFeed from '../components/LiveFeed'
+import GuardMemory from '../components/GuardMemory'
 import AgentPanel, { DEMO_PROMPTS } from '../components/AgentPanel'
 import { DecisionBadge, ToolCall } from '../components/ui'
 import { DECISION_META, isQuarantineHit } from '../lib/format'
@@ -65,6 +66,8 @@ export default function Dashboard() {
           <LiveFeed events={events} />
         </div>
       </div>
+
+      <GuardMemory />
     </div>
   )
 }

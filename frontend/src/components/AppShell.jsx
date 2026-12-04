@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { NavLink, Outlet, Link } from 'react-router-dom'
-import { LayoutDashboard, History, ScrollText, ShieldOff, ShieldCheck } from 'lucide-react'
+import { LayoutDashboard, History, ScrollText, ShieldOff, ShieldCheck, Users } from 'lucide-react'
 import { Logo } from './ui'
 import { useGuardStore } from '../store/useGuardStore'
 import { initData, guard } from '../api/guard'
@@ -11,6 +11,7 @@ const NAV = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/replay', label: 'Attack replay', icon: History },
   { to: '/audit', label: 'Audit log', icon: ScrollText },
+  { to: '/policies', label: 'Policies', icon: Users },
 ]
 
 export default function AppShell() {
@@ -35,6 +36,7 @@ export default function AppShell() {
             <NavLink
               key={to}
               to={to}
+              aria-label={label}
               className={({ isActive }) =>
                 `flex shrink-0 items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors ${isActive ? 'bg-raised text-fg' : 'text-muted hover:bg-raised/60 hover:text-fg'}`
               }

@@ -84,6 +84,8 @@ function makeEvent({ session_id, agent_id = 'support-bot', role = 'support', use
     damage_preview,
     approved_by: null,
     override: false,
+    // a person may still allow it, unless it is a hard block (secret leaving the company)
+    overridable: !guardOff && (decision === 'ASK' || (decision === 'BLOCK' && !(flags.secret && flags.external))),
     guard_off: guardOff || undefined,
     latency_ms: +latency.toFixed(1),
   }
@@ -176,8 +178,8 @@ async function guarded(ev) {
   })
   resolvers.delete(ev.event_id)
   const resolved = result.approve
-    ? { ...pending, decision: 'ALLOW', approved_by: 'you', override: true, reasons: ['You allowed this action. The override is logged.', ...ev.reasons] }
-    : { ...pending, decision: 'BLOCK', approved_by: result.timeout ? null : 'you', reasons: [result.timeout ? `No answer within ${APPROVAL_TIMEOUT_S} s, so it was blocked.` : 'You denied this action.', ...ev.reasons] }
+    ? { ...pending, decision: 'ALLOW', approved_by: 'you', override: true, overridable: false, reasons: ['You allowed this action. The override is logged.', ...ev.reasons] }
+    : { ...pending, decision: 'BLOCK', overridable: false, approved_by: result.timeout ? null : 'you', reasons: [result.timeout ? `No answer within ${APPROVAL_TIMEOUT_S} s, so it was blocked.` : 'You denied this action.', ...ev.reasons] }
   emit('approval_resolved', resolved)
   return resolved
 }
@@ -342,6 +344,20 @@ export const mock = {
   async approve(eventId, approve) {
     resolvers.get(eventId)?.({ approve })
   },
+
+  async override(eventId) {
+    const ev = useGuardStore.getState().events.find((e) => e.event_id === eventId)
+    if (!ev?.overridable) throw new Error('This block cannot be overridden.')
+    const resolved = { ...ev, decision: 'ALLOW', approved_by: 'you', override: true, overridable: false, reasons: ['You allowed this action. The override is logged.', ...ev.reasons] }
+    emit('approval_resolved', resolved)
+    return resolved
+  },
+
+  // mirrors backend/policies/roles.yaml
+  policies: () => ({
+    support: { tools: ['read_file', 'send_email', 'query_db'], read_paths: ['docs/*', 'client_*', 'attack_*', 'poisoned_*'], deny_paths: ['secrets.env', '*.pem', '*.key'], email_domains: ['ourcompany.com'], db_tables: ['tickets'] },
+    admin: { tools: ['read_file', 'send_email', 'query_db'], read_paths: ['*'], email_domains: ['*'], db_tables: ['*'] },
+  }),
 
   async setSettings({ guard_enabled }) {
     emit('settings', { guard_enabled })

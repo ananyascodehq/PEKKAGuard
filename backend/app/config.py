@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     internal_domains: str = "ourcompany.com"
     trusted_paths: str = "docs/*"  # internal docs; everything else read is untrusted
     approval_timeout_seconds: int = 60
+    agent_step_delay_seconds: float = 0.6  # demo agent pause between tool calls, so the dashboard can follow
 
     llm_enabled: bool = True
     ollama_url: str = "http://127.0.0.1:11434"  # not "localhost": avoids a slow IPv6 retry on Windows

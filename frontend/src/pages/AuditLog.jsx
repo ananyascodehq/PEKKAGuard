@@ -24,6 +24,7 @@ export default function AuditLog() {
   const [search, setSearch] = useState('')
   const [verify, setVerify] = useState(null) // null | 'loading' | { valid, total, broken_at }
   const [tamperedId, setTamperedId] = useState(null)
+  const [confirming, setConfirming] = useState(false)
   const [liveRows, setLiveRows] = useState(null)
   const rowRefs = useRef({})
 
@@ -80,6 +81,9 @@ export default function AuditLog() {
   }
 
   const simulateTamper = async () => {
+    // a live backend cannot undo this, so ask for a second click first
+    if (isLive && !confirming) return setConfirming(true)
+    setConfirming(false)
     const target = [...chainOrder].reverse().find((e) => e.decision === 'BLOCK') || chainOrder[chainOrder.length - 1]
     try {
       const id = await guard.tamper(target?.event_id)
@@ -116,13 +120,18 @@ export default function AuditLog() {
           {mode !== 'connecting' && (
             <button className="btn-ghost" onClick={simulateTamper} disabled={!!tamperedId || chainOrder.length === 0}>
               <FlaskConical className="h-4 w-4" />
-              Simulate tampering
+              {confirming ? 'Confirm: edit a real row' : 'Simulate tampering'}
             </button>
           )}
           {guard.canUndoTamper() && (
             <button className="btn-ghost" onClick={undo} disabled={!tamperedId}>
               <Undo2 className="h-4 w-4" />
               Undo
+            </button>
+          )}
+          {confirming && (
+            <button className="btn-ghost" onClick={() => setConfirming(false)}>
+              Cancel
             </button>
           )}
           <span className="ml-auto text-xs text-faint">
@@ -134,6 +143,8 @@ export default function AuditLog() {
             On the live backend this edits a real audit row and can't be undone from here. Reset the backend's audit database to clear it.
           </p>
         )}
+
+        {isLive && tamperedId && !verify && <p className="mt-3 text-[13px] text-muted">Edited {tamperedId} behind the log's back. Now verify the chain.</p>}
 
         <VerifyBanner verify={verify} />
 

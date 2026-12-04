@@ -9,20 +9,25 @@ from .guard.context import Identity
 from .models import GuardCheckRequest, GuardEvent
 
 
-async def guard_and_execute(request: GuardCheckRequest, who: Identity) -> tuple[GuardEvent, str | None]:
-    """Returns (event, text for the agent). Text is None while a human has to decide."""
+async def guard_and_execute(request: GuardCheckRequest, who: Identity, enabled: bool | None = None,
+                            narrate: bool = True) -> tuple[GuardEvent, str | None]:
+    """Returns (event, text for the agent). Text is None while a human has to decide.
+    enabled: guard on/off for this call (default: the dashboard setting).
+    narrate: send per-call outcome lines (role "system"); the agent turns this off and
+    sends one summary at the end of its run instead."""
+    enabled = store.guard_enabled() if enabled is None else enabled
     # in a worker thread: the LLM check may take up to its timeout; keep the event loop free
-    event, ctx = await asyncio.to_thread(pipeline.evaluate, request, who, store.guard_enabled())
+    event, ctx = await asyncio.to_thread(pipeline.evaluate, request, who, enabled)
     event = store.save_event(event)
 
     if event.decision == "PENDING":
-        approval.hold(event, request.args, pipeline.hard_block_reason(ctx))
+        approval.hold(event, request.args, pipeline.hard_block_reason(ctx), narrate)
         await executor.report(event, "approval_required", None)
         return event, None
     if event.decision == "BLOCK":
-        approval.hold(event, request.args, pipeline.hard_block_reason(ctx))
-        outcome = executor.blocked_text(event)
+        approval.hold(event, request.args, pipeline.hard_block_reason(ctx), narrate)
+        outcome = executor.blocked_text(event, narrate)
     else:
-        outcome = executor.run_tool(event, request.args)
+        outcome = executor.run_tool(event, request.args, narrate)
     await executor.report(event, "event", outcome)
     return event, outcome.text

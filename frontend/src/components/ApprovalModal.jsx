@@ -115,9 +115,11 @@ function Dialog({ event, more }) {
             <button ref={denyRef} className="btn-ghost" disabled={busy} onClick={() => answer(false)}>
               Deny
             </button>
-            <button className="btn-primary" disabled={busy} onClick={() => answer(true)}>
-              Allow once
-            </button>
+            {event.overridable !== false && (
+              <button className="btn-primary" disabled={busy} onClick={() => answer(true)}>
+                Allow once
+              </button>
+            )}
           </div>
           <p className="mt-3 text-xs text-faint">
             Your answer is written to the audit log. No answer in {APPROVAL_TIMEOUT_S} seconds means deny.

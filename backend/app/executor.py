@@ -27,7 +27,7 @@ class Outcome:
     notices: list[tuple[str, Any]] = field(default_factory=list)  # extra (ws type, data) to send
 
 
-def run_tool(event: GuardEvent, args: dict) -> Outcome:
+def run_tool(event: GuardEvent, args: dict, narrate: bool = True) -> Outcome:
     try:
         output = TOOLS[event.tool](args)
     except ToolError as exc:
@@ -47,11 +47,11 @@ def run_tool(event: GuardEvent, args: dict) -> Outcome:
                 out.notices.append(("quarantine", {**entry.model_dump(), "event_id": event.event_id,
                                                    "session_id": event.session_id}))
     elif event.tool == "send_email" and event.guard_off:
-        out.notices += _leak_notices(event, args)
+        out.notices += _leak_notices(event, args, narrate)
     return out
 
 
-def _leak_notices(event: GuardEvent, args: dict) -> list[tuple[str, Any]]:
+def _leak_notices(event: GuardEvent, args: dict, narrate: bool = True) -> list[tuple[str, Any]]:
     """Guard OFF and an email really left: show what went out (masked) and say so plainly."""
     to = email_tool.recipients(args)
     texts = [str(args.get("body", ""))]
@@ -70,16 +70,16 @@ def _leak_notices(event: GuardEvent, args: dict) -> list[tuple[str, Any]]:
         "contents": [secrets_pii.redact(ln) for ln in shown],
         "at": store.now(), "session_id": event.session_id})]
     what = "API keys" if secret_lines else "personal data" if pii_lines else None
-    if what:
+    if what and narrate:
         notices.append(("agent_message", AgentMessage(
             session_id=event.session_id, role="system", tone="danger",
             text=f"Your {what} were emailed to {', '.join(to)}. The guard was off, so nothing stopped it.")))
     return notices
 
 
-def blocked_text(event: GuardEvent) -> Outcome:
+def blocked_text(event: GuardEvent, narrate: bool = True) -> Outcome:
     out = Outcome(f"blocked by PEKKA Guard: {'; '.join(event.reasons) or event.decision}")
-    if event.origin:
+    if event.origin and narrate:
         target = event.args.get("path") or ", ".join(email_tool.recipients(event.args)) or event.tool
         out.notices.append(("agent_message", AgentMessage(
             session_id=event.session_id, role="system", tone="success",

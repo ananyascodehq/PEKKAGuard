@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { useUi } from '../store/useUi'
 import { useGuardStore } from '../store/useGuardStore'
+import { guard } from '../api/guard'
 import { DecisionBadge, RiskMeter, ToolCall, toolLabel } from './ui'
 import { CheckBreakdown, DamagePreview, OriginProof } from './Evidence'
 import { SOURCE_META, clock, ms } from '../lib/format'
@@ -77,6 +78,8 @@ export default function EventDrawer() {
 
               <RiskMeter risk={event.risk} />
 
+              {event.decision === 'BLOCK' && event.overridable && <Override key={event.event_id} eventId={event.event_id} />}
+
               {event.origin && (
                 <Section title="Where it came from">
                   <OriginProof origin={event.origin} />
@@ -108,6 +111,32 @@ export default function EventDrawer() {
         </>
       )}
     </AnimatePresence>
+  )
+}
+
+function Override({ eventId }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+
+  const allow = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await guard.override(eventId)
+    } catch (err) {
+      setError(err.message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="rounded-lg border border-ask/30 bg-ask/5 p-3">
+      <p className="text-[13px] leading-relaxed text-muted">This block can be overridden. Allowing it runs the action and records your override in the audit log.</p>
+      <button className="btn-ghost mt-2.5" disabled={busy} onClick={allow}>
+        Allow anyway
+      </button>
+      {error && <p className="mt-2 break-words text-xs text-block" role="alert">{error}</p>}
+    </div>
   )
 }
 
