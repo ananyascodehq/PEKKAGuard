@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
 
 from .. import store
+from ..config import settings
 from ..guard import quarantine as quarantine_store
 from ..guard.identity import load_policies
 from ..models import QuarantineEntry, SettingsModel, Stats
@@ -17,6 +18,13 @@ def policies() -> dict:
 @router.get("/quarantine", response_model=list[QuarantineEntry])
 def quarantine() -> list[QuarantineEntry]:
     return quarantine_store.entries()
+
+
+@router.get("/attachments", response_model=list[str])
+def attachments() -> list[str]:
+    """PDF names the agent can be given: the top of the sandbox, the client files first."""
+    names = (p.name for p in settings.sandbox_dir.glob("*.pdf") if p.is_file())
+    return sorted(names, key=lambda n: (not n.startswith("client_"), n))
 
 
 @router.get("/stats", response_model=Stats)

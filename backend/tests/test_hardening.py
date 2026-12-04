@@ -66,6 +66,12 @@ def test_guard_state_is_readable_without_a_token(client):
     assert client.get("/api/settings", headers=ANON).json() == {"guard_enabled": False}
 
 
+def test_every_sandbox_pdf_can_be_attached(client):
+    names = client.get("/api/attachments", headers=ANON).json()
+    assert sorted(names) == sorted(p.name for p in settings.sandbox_dir.glob("*.pdf"))
+    assert names[:2] == ["client_feedback.pdf", "client_feedback_clean.pdf"]
+
+
 def test_dev_routes_off_by_default(client, monkeypatch):
     assert type(settings).model_fields["dev_routes_enabled"].default is False
     monkeypatch.setattr(settings, "dev_routes_enabled", False)
