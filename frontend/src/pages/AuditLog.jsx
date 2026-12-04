@@ -174,8 +174,10 @@ export default function AuditLog() {
                       {isCompromised && <span className="ml-1.5 text-[10px] text-block/80">unverifiable</span>}
                     </Td>
                     <Td className="whitespace-nowrap text-muted">{e.agent_id}</Td>
-                    <Td className="min-w-0 max-w-[240px]">
-                      <ToolCall tool={e.tool} args={e.args} className="truncate" />
+                    <Td className="min-w-0 max-w-[260px]">
+                      <div className="truncate" title={`${e.tool}(${JSON.stringify(e.args)})`}>
+                        <ToolCall tool={e.tool} args={e.args} />
+                      </div>
                     </Td>
                     <Td>
                       <DecisionBadge decision={e.decision} guardOff={e.guard_off} />

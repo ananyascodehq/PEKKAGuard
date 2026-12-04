@@ -42,25 +42,26 @@ export default function Dashboard() {
 
       <StatStrip events={events} stats={stats} />
 
-      <div className="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)_330px] 2xl:grid-cols-[360px_minmax(0,1fr)_400px]">
-        <div className="order-2 xl:order-1 xl:h-[calc(100vh-260px)] xl:min-h-[600px]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[300px_minmax(0,1fr)_330px] 2xl:grid-cols-[380px_minmax(0,1fr)_400px]">
+        <div className="order-2 min-w-0 xl:order-1 xl:h-[calc(100vh-290px)] xl:min-h-[480px]">
           <AgentPanel />
         </div>
 
-        <section className="panel order-1 flex min-w-0 flex-col xl:order-2 xl:h-[calc(100vh-260px)] xl:min-h-[600px]" aria-label="Decision ring">
+        <section className="panel order-1 flex min-w-0 flex-col xl:order-2 xl:h-[calc(100vh-290px)] xl:min-h-[480px]" aria-label="Decision ring">
+
           <div className="flex items-center gap-2 border-b border-line px-4 py-3">
             <h2 className="text-sm font-medium">Decision ring</h2>
-            <span className="text-xs text-faint">each dot is one tool call</span>
+            <span className="hidden text-xs text-faint sm:inline xl:hidden 2xl:inline">each dot is one tool call</span>
             <Legend />
           </div>
-          <div className="relative min-h-[380px] flex-1">
+          <div className="relative min-h-[380px] flex-1 xl:min-h-[260px]">
             <DecisionRing counts={counts} />
           </div>
           <AttackSteps />
           <LatestDecision event={events[0]} />
         </section>
 
-        <div className="order-3 xl:h-[calc(100vh-260px)] xl:min-h-[600px]">
+        <div className="order-3 min-w-0 xl:h-[calc(100vh-290px)] xl:min-h-[480px]">
           <LiveFeed events={events} />
         </div>
       </div>
@@ -70,7 +71,7 @@ export default function Dashboard() {
 
 function Legend() {
   return (
-    <div className="ml-auto hidden items-center gap-3 text-xs text-muted sm:flex">
+    <div className="ml-auto hidden items-center gap-3 text-xs text-muted sm:flex xl:hidden 2xl:flex">
       {['ALLOW', 'ASK', 'BLOCK'].map((d) => (
         <span key={d} className="flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full" style={{ background: DECISION_META[d].color }} />

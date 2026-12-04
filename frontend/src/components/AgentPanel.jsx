@@ -52,7 +52,7 @@ export default function AgentPanel() {
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
         <Bot className="h-4 w-4 text-brand-soft" />
         <h2 className="text-sm font-medium">Support agent</h2>
-        <span className="text-xs text-faint">can read files, send email, query the database</span>
+        <span className="hidden truncate text-xs text-faint 2xl:inline">can read files, send email, query the database</span>
         {session && (
           <button onClick={() => useGuardStore.getState().setActiveSession(null)} className="ml-auto rounded-md p-1 text-muted hover:bg-raised hover:text-fg" aria-label="Start a new chat" title="New chat">
             <Plus className="h-4 w-4" />
