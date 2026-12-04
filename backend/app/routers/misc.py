@@ -24,7 +24,7 @@ def stats() -> Stats:
     return store.stats()
 
 
-@router.get("/settings", response_model=SettingsModel, dependencies=[Depends(require_operator)])
+@router.get("/settings", response_model=SettingsModel)  # open: the UI must never show a wrong guard state
 def get_settings() -> SettingsModel:
     return SettingsModel(guard_enabled=store.guard_enabled())
 

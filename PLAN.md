@@ -212,7 +212,7 @@ Base URL: `http://localhost:8000` · all JSON
 | GET/PUT | `/api/settings` | `{guard_enabled: bool}` |
 
 > `🔄 UPDATED · Phase 10` Access and limits:
-> - `/api/approvals/*`, `/api/settings` (GET and PUT), `/api/agent/*` and `/api/dev/*` need `Authorization: Bearer <OPERATOR_TOKEN>`; an agent JWT gets 401. `/api/auth/token` and the read endpoints are still open.
+> - `/api/approvals/*`, `PUT /api/settings`, `/api/agent/*` and `/api/dev/*` need `Authorization: Bearer <OPERATOR_TOKEN>`; an agent JWT gets 401. `/api/auth/token` and the read endpoints, including `GET /api/settings`, are still open.
 > - `/api/dev/*` returns 404 unless `DEV_ROUTES_ENABLED=true`.
 > - The WebSocket only accepts origins listed in `CORS_ORIGINS`.
 > - Each `to`/`cc`/`bcc` value or list item must be exactly one bare email address, otherwise the call is hard-blocked.

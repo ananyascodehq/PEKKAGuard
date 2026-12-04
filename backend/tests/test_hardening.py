@@ -50,7 +50,6 @@ def test_single_addresses_are_accepted():
 
 @pytest.mark.parametrize("method,path,body", [
     ("post", "/api/approvals/evt_x", {"approve": True}),
-    ("get", "/api/settings", None),
     ("put", "/api/settings", {"guard_enabled": False}),
     ("post", "/api/agent/run", {"prompt": "hi"}),
     ("post", "/api/dev/emit/allow", None),
@@ -60,6 +59,11 @@ def test_operator_token_required(client, auth, method, path, body):
     kwargs = {} if body is None else {"json": body}
     for headers in (ANON, {"Authorization": "Bearer wrong"}, auth()):  # an agent JWT is not enough
         assert client.request(method, path, headers=headers, **kwargs).status_code == 401
+
+
+def test_guard_state_is_readable_without_a_token(client):
+    client.put("/api/settings", json={"guard_enabled": False})
+    assert client.get("/api/settings", headers=ANON).json() == {"guard_enabled": False}
 
 
 def test_dev_routes_off_by_default(client, monkeypatch):
