@@ -23,7 +23,7 @@ function askForToken() {
   return true
 }
 
-// operator: send the token. ask: on 401, prompt for it and retry once (user actions only).
+// operator: send the token, and on 401 prompt for it and retry once.
 async function req(path, { method = 'GET', body, timeout = 8000, operator = false, ask = operator } = {}) {
   const ctrl = new AbortController()
   const t = setTimeout(() => ctrl.abort(), timeout)
@@ -60,7 +60,7 @@ export const api = {
   verifyAudit: () => req('/api/audit/verify'),
   policies: () => req('/api/policies'),
   quarantine: () => req('/api/quarantine'),
-  getSettings: () => req('/api/settings', { operator: true, ask: false }),
+  getSettings: () => req('/api/settings'),
   setSettings: (s) => req('/api/settings', { method: 'PUT', body: s, operator: true }),
   runAgent: (body) => req('/api/agent/run', { method: 'POST', body, timeout: 15000, operator: true }),
   devTamper: (eventId) => req(`/api/dev/tamper/${encodeURIComponent(eventId)}`, { method: 'POST', operator: true }),

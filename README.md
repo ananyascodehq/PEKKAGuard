@@ -129,7 +129,7 @@ Calls that reach the local LLM take longer, roughly 1 s, so the average on the d
 
 ## Limits
 
-- `/api/auth/token` and the read endpoints (events, sessions, audit, stats, quarantine) need no operator token. Run it on a trusted machine, not on a public network.
+- `/api/auth/token` and the read endpoints (events, sessions, audit, stats, quarantine, guard state) need no operator token. Run it on a trusted machine, not on a public network.
 - The audit log does not detect someone restoring an older copy of both the database and the anchor, or someone who has the key.
 - The attack set is mostly PDF (15 cases), with 1 email and 1 web page. There is no plugin case.
 - A very long document on a slow machine may not be fully read by the LLM; the event says so.
