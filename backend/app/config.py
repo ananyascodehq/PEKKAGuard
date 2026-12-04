@@ -21,7 +21,8 @@ class Settings(BaseSettings):
     trusted_paths: str = "docs/*"  # internal docs; everything else read is untrusted
     approval_timeout_seconds: int = 60
 
-    ollama_url: str = "http://localhost:11434"
+    llm_enabled: bool = True
+    ollama_url: str = "http://127.0.0.1:11434"  # not "localhost": avoids a slow IPv6 retry on Windows
     ollama_model: str = "llama3.2:3b"
     ollama_timeout_seconds: float = 2.0
 

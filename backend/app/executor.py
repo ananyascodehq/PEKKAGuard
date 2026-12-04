@@ -1,6 +1,6 @@
 """Runs a real tool for an ALLOWed call and reports back. Credentials live only behind this."""
 from . import intake, store
-from .guard import secrets_pii
+from .guard import quarantine, secrets_pii
 from .models import AgentMessage, GuardEvent
 from .tools import TOOLS, ToolError
 from .ws import broadcaster
@@ -14,7 +14,9 @@ def run_tool(event: GuardEvent, args: dict) -> str:
     except ToolError as exc:
         return f"tool error: {exc}"
     if event.tool == "read_file":  # the content is now in the agent's context: tag its source
-        intake.record_read(event.session_id, event.event_id, str(args.get("path", "")))
+        rec = intake.record_read(event.session_id, event.event_id, str(args.get("path", "")))
+        if rec and rec.flagged and event.checks:  # checks == [] means the guard was OFF
+            quarantine.add_source(rec.sha256, rec.source_name, event.event_id, rec.snippet, rec.techniques)
     return secrets_pii.redact(output)  # redact in transit
 
 

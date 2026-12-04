@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from .. import store
+from ..guard import quarantine as quarantine_store
 from ..guard.identity import load_policies
 from ..models import QuarantineEntry, SettingsModel, Stats
 
@@ -14,7 +15,7 @@ def policies() -> dict:
 
 @router.get("/quarantine", response_model=list[QuarantineEntry])
 def quarantine() -> list[QuarantineEntry]:
-    return []  # source quarantine arrives in Phase 3
+    return quarantine_store.entries()
 
 
 @router.get("/stats", response_model=Stats)

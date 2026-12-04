@@ -40,13 +40,13 @@ Backend has more work than frontend. Once the dashboard runs on mock data (aroun
 
 **"What's genuinely different"** (slide 03). The demo must show all three:
 - **Origin proof:** every blocked action links back to the exact document and line that caused it
-- **Damage preview:** shows exactly what *would* have leaked (masked keys, recipient)
-- **Source quarantine:** a flagged document/domain hash is remembered, so another session reading it is flagged instantly
+- **Damage preview:** shows exactly what *would* have leaked (masked keys, recipient). `🔄 UPDATED · Phase 3` When a secret read has no recipient yet, the destination is the address named in the hidden instruction. For a risky `query_db`, the proxy runs the SELECT read-only and lists the masked PII it would return.
+- **Source quarantine:** a flagged document/domain hash is remembered, so another session reading it is flagged instantly. `🔄 UPDATED · Phase 3` A flagged read stores the file's SHA-256 and every external email domain in its hidden line. Reading that content again (even renamed) or emailing that domain adds +40, with origin proof back to the first sighting; a re-read of a quarantined file is therefore **ASK**. Only filled while the guard is ON. Clear it between rehearsals with `DELETE /api/dev/quarantine`.
 
 **OUT, so don't build it** unless everything above is done: MCP gateway, behaviour watch, output guard (stretch), WhatsApp/Slack alerts, kill switch (stretch), red-team scanner, canary keys, multi-tenant, production login.
 
 **Fallbacks we promised** (slide 05). These must be true in the build:
-- Fast rules run first; the local LLM only reads *outside* text
+- Fast rules run first; the local LLM only reads *outside* text. `🔄 UPDATED · Phase 3` The LLM runs only on untrusted files the rules passed, and verdicts are cached by content hash. A startup probe and circuit breaker keep the guard rules-only, with no added delay, when Ollama is down.
 - Score 30–70 → ask a human; any block can be overridden in one click, and the override is logged. `🔄 UPDATED · Phase 2` Except **hard blocks** (secret → external destination, any DB write), which cannot be overridden
 - The whole demo runs **offline on one laptop**
 - **Tool credentials live only in the proxy.** The agent never calls a tool directly.

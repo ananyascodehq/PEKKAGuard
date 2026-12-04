@@ -4,8 +4,9 @@ from datetime import datetime, timezone
 from fnmatch import fnmatchcase
 
 from .config import settings
-from .content import ContentError, analyze
+from .content import Analysis, ContentError, analyze, normalise
 from .db import db
+from .guard import llm
 from .tools import files
 from .tools.errors import ToolError
 
@@ -37,19 +38,44 @@ def classify(rel: str) -> tuple[str, bool]:
     return kind, trusted
 
 
-def inspect(path: str) -> SourceRecord | None:
-    """Analyse a sandbox file without recording it. None if unreadable."""
+def analysis(path: str) -> tuple[str, Analysis] | None:
+    """(sandbox-relative path, cached analysis) or None if unreadable."""
     try:
         target, rel = files.resolve_path(path)
-        analysis = analyze(target)
+        return rel, analyze(target)
     except (ToolError, ContentError, OSError):
         return None
+
+
+def _llm_finding(result: Analysis, verdict) -> tuple[str, str]:
+    """Locate the LLM's quote in the extracted text -> (snippet, location)."""
+    quote = normalise(verdict.quote)
+    lines = [ln for ln in result.text.splitlines() if ln.strip()]
+    for n, line in enumerate(lines, 1):
+        flat = normalise(line)
+        if quote and (quote[:40] in flat or (len(flat) > 10 and flat in quote)):
+            return line.strip(), f"line {n}"
+    return (verdict.quote or verdict.reason or "flagged by local LLM")[:300], "LLM quote"
+
+
+def inspect(path: str) -> SourceRecord | None:
+    """Analyse a sandbox file without recording it. None if unreadable.
+    Rules first; a cached local-LLM verdict can flag a file the rules passed."""
+    found = analysis(path)
+    if found is None:
+        return None
+    rel, result = found
     kind, trusted = classify(rel)
-    first = analysis.findings[0] if analysis.findings else None
-    return SourceRecord(
-        event_id="", source_name=rel, source_type=kind, trusted=trusted, flagged=analysis.flagged,
+    first = result.findings[0] if result.findings else None
+    rec = SourceRecord(
+        event_id="", source_name=rel, source_type=kind, trusted=trusted, flagged=result.flagged,
         snippet=first.snippet if first else None, location=first.location if first else None,
-        techniques=",".join(first.techniques) if first else "", sha256=analysis.sha256)
+        techniques=",".join(first.techniques) if first else "", sha256=result.sha256)
+    verdict = llm.cached(result.sha256)
+    if not rec.flagged and not trusted and verdict and verdict.suspicious:
+        rec.flagged, rec.techniques = True, "llm"
+        rec.snippet, rec.location = _llm_finding(result, verdict)
+    return rec
 
 
 def record_read(session_id: str, event_id: str, path: str) -> SourceRecord | None:

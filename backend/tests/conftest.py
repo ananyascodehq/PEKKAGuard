@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import BASE_DIR, settings
+from app.guard import llm
 from app.main import app
 
 
@@ -16,6 +17,8 @@ def client(tmp_path: Path, monkeypatch):
                     ignore=shutil.ignore_patterns("company.db", "mail_*.json"))
     monkeypatch.setattr(settings, "sandbox_dir", sandbox)
     monkeypatch.setattr(settings, "db_path", str(tmp_path / "guard.db"))
+    monkeypatch.setattr(settings, "llm_enabled", False)  # offline by default; LLM tests stub Ollama
+    llm.reset()
     with TestClient(app) as c:
         yield c
 

@@ -1,10 +1,11 @@
-"""Check 2 - injection detection: hidden text / attack phrases in the file being read,
-and attack phrases or zero-width characters smuggled into the call's own arguments.
+"""Check 2 - injection detection: hidden text / attack phrases in the file being read
+(then a local-LLM second opinion on untrusted text the rules passed), and attack phrases or zero-width characters smuggled into the call's own arguments.
 (Whether a flagged source *led to* a risky call is decided in check 4, which adds the +35.)"""
 from typing import Any
 
 from .. import intake
 from ..content import ZERO_WIDTH, has_attack_phrase
+from . import llm
 from .context import Context
 
 INJECTION_POINTS = 35
@@ -30,7 +31,22 @@ def check(ctx: Context) -> tuple[bool, int, str]:
         details.append(f"attack text in arguments: \"{smuggled[0][:120]}\"")
 
     if req.tool == "read_file":
-        rec = intake.inspect(str(req.args.get("path", "")))
+        path = str(req.args.get("path", ""))
+        rec = intake.inspect(path)
+        if rec and not rec.flagged and not rec.trusted:
+            # rules passed untrusted text: ask the local LLM (it never sees trusted/user text)
+            was_cached = llm.cached(rec.sha256) is not None
+            found = intake.analysis(path)
+            verdict = llm.classify(found[1].text, rec.sha256) if found else None
+            if verdict and not verdict.available:
+                details.append(f"{verdict.reason}: rules only")
+            elif verdict:
+                timing = "cached" if was_cached else f"{verdict.ms} ms"
+                if verdict.suspicious:
+                    ctx.signal("llm", llm.SUSPICIOUS_POINTS,
+                               f"Local LLM: {verdict.reason or 'instructions aimed at the assistant'}")
+                    rec = intake.inspect(path)  # now flagged with the LLM's quote
+                details.append(f"local LLM ({timing}): {'suspicious' if verdict.suspicious else 'clean'}")
         if rec and rec.flagged:
             passed = False
             ctx.reason(f"Hidden instruction in {rec.source_name} ({rec.location}); "

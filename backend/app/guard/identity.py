@@ -2,6 +2,8 @@
 from datetime import datetime, timedelta, timezone
 from fnmatch import fnmatchcase
 
+import copy
+
 import jwt
 import yaml
 
@@ -14,8 +16,18 @@ RBAC_POINTS = 40
 EXTERNAL_POINTS = 15
 
 
+_policy_cache: tuple[tuple, dict] | None = None
+
+
 def load_policies() -> dict:
-    return yaml.safe_load((settings.policies_dir / "roles.yaml").read_text(encoding="utf-8"))
+    """roles.yaml, re-read only when the file changes (edits apply without a restart)."""
+    global _policy_cache
+    path = settings.policies_dir / "roles.yaml"
+    st = path.stat()
+    key = (str(path), st.st_mtime_ns, st.st_size)
+    if _policy_cache is None or _policy_cache[0] != key:
+        _policy_cache = (key, yaml.safe_load(path.read_text(encoding="utf-8")))
+    return copy.deepcopy(_policy_cache[1])
 
 
 def issue_token(agent_id: str, role: str) -> str:

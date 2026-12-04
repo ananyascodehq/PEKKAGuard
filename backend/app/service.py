@@ -1,6 +1,8 @@
 """guard_and_execute: the only path from a tool request to a real tool.
 Used by /api/guard/check and (later) by the agent: event, result = ...; if result is None:
 result = await approval.wait(event.event_id)."""
+import asyncio
+
 from . import approval, executor, store
 from .guard import pipeline
 from .guard.context import Identity
@@ -9,7 +11,8 @@ from .models import GuardCheckRequest, GuardEvent
 
 async def guard_and_execute(request: GuardCheckRequest, who: Identity) -> tuple[GuardEvent, str | None]:
     """Returns (event, text for the agent). Text is None while a human has to decide."""
-    event, ctx = pipeline.evaluate(request, who, enabled=store.guard_enabled())
+    # in a worker thread: the LLM check may take up to its timeout; keep the event loop free
+    event, ctx = await asyncio.to_thread(pipeline.evaluate, request, who, store.guard_enabled())
     event = store.save_event(event)
 
     if event.decision == "PENDING":
