@@ -60,6 +60,7 @@ export const api = {
   verifyAudit: () => req('/api/audit/verify'),
   policies: () => req('/api/policies'),
   quarantine: () => req('/api/quarantine'),
+  attachments: () => req('/api/attachments'),
   getSettings: () => req('/api/settings'),
   setSettings: (s) => req('/api/settings', { method: 'PUT', body: s, operator: true }),
   runAgent: (body) => req('/api/agent/run', { method: 'POST', body, timeout: 15000, operator: true }),

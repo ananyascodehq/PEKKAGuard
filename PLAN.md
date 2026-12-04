@@ -207,6 +207,7 @@ Base URL: `http://localhost:8000` · all JSON
 | GET | `/api/audit` | → `GuardEvent[]` |
 | GET | `/api/audit/verify` | → `{valid: bool, total, broken_at: event_id|null}` |
 | GET | `/api/policies` | → roles.yaml as JSON |
+| GET | `/api/attachments` | → `string[]`, PDF names in `backend/sandbox/` for the attach box |
 | GET | `/api/quarantine` | → `[{hash, source_name, flagged_at, reason}]` |
 | GET | `/api/stats` | → `{total, allowed, asked, blocked, avg_latency_ms, attacks_blocked_pct}` · `🔄 UPDATED · Phase 4` `attacks_blocked_pct` = attacks caught in the last `run_eval.py` run (0 until it has run) |
 | GET/PUT | `/api/settings` | `{guard_enabled: bool}` |

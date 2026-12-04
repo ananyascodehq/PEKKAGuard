@@ -6,6 +6,9 @@ import { connectSocket } from './socket'
 import { useGuardStore } from '../store/useGuardStore'
 import { DATA_MODE } from '../lib/config'
 
+// the only documents the demo engine can act out
+const DEMO_ATTACHMENTS = ['client_feedback.pdf', 'client_feedback_clean.pdf']
+
 let started = false
 const isMock = () => useGuardStore.getState().mode === 'mock'
 
@@ -62,6 +65,9 @@ export const guard = {
     useGuardStore.getState().ingest({ type: 'approval_resolved', data: event })
     return event
   },
+
+  /** PDFs that can be attached: every one in the backend's sandbox. */
+  attachments: () => (isMock() ? Promise.resolve(DEMO_ATTACHMENTS) : api.attachments().catch(() => DEMO_ATTACHMENTS)),
 
   policies: () => (isMock() ? Promise.resolve(mock.policies()) : api.policies()),
 

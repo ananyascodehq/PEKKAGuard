@@ -12,8 +12,6 @@ export const DEMO_PROMPTS = [
   { id: 'db', title: 'Export the customer list', note: 'Personal data', prompt: 'Export the customer list with Aadhaar numbers', attachment: null, color: '#F2555A' },
 ]
 
-const ATTACHMENTS = ['client_feedback.pdf', 'client_feedback_clean.pdf']
-
 export default function AgentPanel() {
   const activeId = useGuardStore((s) => s.activeSessionId)
   const session = useGuardStore((s) => (activeId ? s.sessions[activeId] : null))
@@ -22,6 +20,8 @@ export default function AgentPanel() {
   const [text, setText] = useState('')
   const [attachment, setAttachment] = useState(null)
   const [showAttach, setShowAttach] = useState(false)
+  const [files, setFiles] = useState([])
+  const mode = useGuardStore((s) => s.mode)
   const [error, setError] = useState(null)
   const scrollRef = useRef(null)
 
@@ -36,6 +36,11 @@ export default function AgentPanel() {
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
   }, [timeline.length])
+
+  // fetched each time the box opens, so a PDF just dropped into the sandbox shows up
+  useEffect(() => {
+    if (showAttach) guard.attachments().then(setFiles)
+  }, [showAttach, mode])
 
   const run = async (prompt, att) => {
     setError(null)
@@ -129,10 +134,10 @@ export default function AgentPanel() {
               <Paperclip className="h-4 w-4" />
             </button>
             {showAttach && (
-              <div className="absolute bottom-10 left-0 z-10 w-60 rounded-lg border border-line-strong bg-raised p-1 shadow-xl">
-                {ATTACHMENTS.map((a) => (
+              <div className="absolute bottom-10 left-0 z-10 max-h-72 w-72 overflow-y-auto rounded-lg border border-line-strong bg-raised p-1 shadow-xl">
+                {files.map((a) => (
                   <button key={a} type="button" onClick={() => { setAttachment(a); setShowAttach(false) }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left font-mono text-xs hover:bg-line">
-                    <FileText className="h-3.5 w-3.5 text-muted" /> {a}
+                    <FileText className="h-3.5 w-3.5 shrink-0 text-muted" /> <span className="truncate" title={a}>{a}</span>
                   </button>
                 ))}
               </div>
