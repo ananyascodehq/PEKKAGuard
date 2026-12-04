@@ -55,6 +55,16 @@ export const guard = {
 
   approve: (eventId, approve) => (isMock() ? mock.approve(eventId, approve) : api.approve(eventId, approve)),
 
+  /** One-click override of a block. The backend refuses hard blocks. */
+  async override(eventId) {
+    if (isMock()) return mock.override(eventId)
+    const event = await api.approve(eventId, true)
+    useGuardStore.getState().ingest({ type: 'approval_resolved', data: event })
+    return event
+  },
+
+  policies: () => (isMock() ? Promise.resolve(mock.policies()) : api.policies()),
+
   async setGuardEnabled(enabled) {
     useGuardStore.getState().setGuardEnabledLocal(enabled)
     if (isMock()) return mock.setSettings({ guard_enabled: enabled })
@@ -62,9 +72,16 @@ export const guard = {
   },
 
   verifyAudit: () => (isMock() ? mock.verifyAudit() : api.verifyAudit()),
-  tamper: () => (isMock() ? mock.tamper() : null),
+  /** Edits one stored audit row without re-hashing it. Only the demo engine can undo it. */
+  async tamper() {
+    if (isMock()) return mock.tamper()
+    const { events } = useGuardStore.getState()
+    const target = events.find((e) => e.decision === 'BLOCK') || events[0]
+    if (!target) return null
+    await api.tamper(target.event_id)
+    return target.event_id
+  },
   restore: () => (isMock() ? mock.restore() : null),
-  canTamper: () => isMock(),
 
   async replay(sessionId) {
     if (isMock()) return null // store already holds everything

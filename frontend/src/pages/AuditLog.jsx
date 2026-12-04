@@ -23,6 +23,8 @@ export default function AuditLog() {
   const [search, setSearch] = useState('')
   const [verify, setVerify] = useState(null) // null | 'loading' | { valid, total, broken_at }
   const [tamperedId, setTamperedId] = useState(null)
+  const [confirming, setConfirming] = useState(false)
+  const [tamperError, setTamperError] = useState(null)
   const rowRefs = useRef({})
 
   // chain order: oldest first, so each row's "prev hash" visually points at the row above it
@@ -57,11 +59,19 @@ export default function AuditLog() {
     setVerify(result)
   }
 
-  const simulateTamper = () => {
-    const id = guard.tamper()
-    if (id) {
-      setTamperedId(id)
-      setVerify(null)
+  const simulateTamper = async () => {
+    // a live backend cannot undo this, so ask for a second click first
+    if (!isDemo && !confirming) return setConfirming(true)
+    setConfirming(false)
+    setTamperError(null)
+    try {
+      const id = await guard.tamper()
+      if (id) {
+        setTamperedId(id)
+        setVerify(null)
+      }
+    } catch (err) {
+      setTamperError(err.message)
     }
   }
 
@@ -86,22 +96,31 @@ export default function AuditLog() {
             {verify === 'loading' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />}
             Verify chain
           </button>
+          <button className="btn-ghost" onClick={simulateTamper} disabled={!!tamperedId || events.length === 0}>
+            <FlaskConical className="h-4 w-4" />
+            {confirming ? 'Confirm: edit a real row' : 'Simulate tampering'}
+          </button>
           {isDemo && (
-            <>
-              <button className="btn-ghost" onClick={simulateTamper} disabled={!!tamperedId}>
-                <FlaskConical className="h-4 w-4" />
-                Simulate tampering
-              </button>
-              <button className="btn-ghost" onClick={undo} disabled={!tamperedId}>
-                <Undo2 className="h-4 w-4" />
-                Undo
-              </button>
-            </>
+            <button className="btn-ghost" onClick={undo} disabled={!tamperedId}>
+              <Undo2 className="h-4 w-4" />
+              Undo
+            </button>
+          )}
+          {confirming && (
+            <button className="btn-ghost" onClick={() => setConfirming(false)}>
+              Cancel
+            </button>
           )}
           <span className="ml-auto text-xs text-faint">
             {rows.length} of {events.length} rows
           </span>
         </div>
+
+        {confirming && (
+          <p className="mt-3 text-[13px] text-ask">This permanently edits a row in the backend's audit database. Verification will keep failing until that database is reset.</p>
+        )}
+        {tamperError && <p className="mt-3 break-words text-[13px] text-block" role="alert">{tamperError}</p>}
+        {!isDemo && tamperedId && !verify && <p className="mt-3 text-[13px] text-muted">Edited {tamperedId} behind the log's back. Now verify the chain.</p>}
 
         <VerifyBanner verify={verify} />
 
