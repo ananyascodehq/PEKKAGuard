@@ -1,0 +1,65 @@
+"""SQLite setup. Events are stored as JSON blobs; hash chain lives in audit.py (later)."""
+import sqlite3
+from contextlib import contextmanager
+
+from .config import settings
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS events (
+    seq         INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id    TEXT UNIQUE NOT NULL,
+    session_id  TEXT NOT NULL,
+    timestamp   TEXT NOT NULL,
+    decision    TEXT NOT NULL,
+    data        TEXT NOT NULL,      -- full GuardEvent JSON
+    hash        TEXT NOT NULL,
+    prev_hash   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_events_session ON events(session_id);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    session_id  TEXT PRIMARY KEY,
+    prompt      TEXT NOT NULL,
+    started_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id  TEXT NOT NULL,
+    role        TEXT NOT NULL,
+    text        TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS quarantine (
+    hash        TEXT PRIMARY KEY,
+    source_name TEXT NOT NULL,
+    flagged_at  TEXT NOT NULL,
+    reason      TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+"""
+
+
+def get_conn() -> sqlite3.Connection:
+    conn = sqlite3.connect(settings.db_file, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+@contextmanager
+def db():
+    conn = get_conn()
+    try:
+        yield conn
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def init_db() -> None:
+    with db() as conn:
+        conn.executescript(SCHEMA)
