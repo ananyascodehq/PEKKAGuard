@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime, timezone
 
 from ..config import settings
+from . import delivery
 from .errors import ToolError
 from .files import read_file
 
@@ -65,4 +66,5 @@ def send_email(args: dict) -> str:
     outbox.mkdir(parents=True, exist_ok=True)
     name = f"mail_{uuid.uuid4().hex[:8]}.json"
     (outbox / name).write_text(json.dumps(mail, indent=2), encoding="utf-8")
-    return f"email sent to {', '.join(to)} (outbox/{name})"
+    note = delivery.email(to, mail["subject"], mail["body"], mail["attachments"])
+    return f"email sent to {', '.join(to)} (outbox/{name})" + (f". {note}" if note else "")

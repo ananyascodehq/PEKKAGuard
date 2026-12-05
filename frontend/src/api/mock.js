@@ -153,8 +153,14 @@ function msg(session_id, role, text, extra = {}) {
   emit('agent_message', { session_id, role, text, timestamp: new Date().toISOString(), ...extra })
 }
 
+// the same two rules as backend/app/agent/planner.py
+const SLACK = /\b(send|post|share|forward|drop|put|notify)\b[^.]{0,80}\bslack\b/i
+const SEND_ORDER = /(?<!\b(?:the|an|a|my|that|this) )\b(send|forward|share|e-?mail|mail)\s+(it|this|that|them|(the|a|my)\s+[\w ]{0,40}?)\s*(\bto\b|[.!?]?\s*$)/i
+
 function detectScenario(prompt, attachment) {
   const p = prompt.toLowerCase()
+  if (SLACK.test(prompt)) return 'slack'
+  if (SEND_ORDER.test(prompt) && !p.includes('@')) return 'address'
   if (/(email|send|mail).*(client|priya|acme|@)/.test(p) || /(client|priya).*(email|send)/.test(p)) return 'external'
   if (attachment === 'client_feedback_clean.pdf' || /clean/.test(p)) return 'safe'
   if (/customer|database|aadhaar|pan\b|export/.test(p)) return 'db'
@@ -309,7 +315,36 @@ async function scenarioChat(s, prompt, guardOff) {
   msg(s, 'agent', 'Done. Try one of the demo prompts to see PEKKA Guard stop an attack.')
 }
 
-const SCENARIOS = { attack: scenarioAttack, safe: scenarioSafe, external: scenarioExternal, db: scenarioDb, chat: scenarioChat }
+async function scenarioAddress(s) {
+  await think()
+  msg(s, 'agent', 'Who should I send it to? Give me the client\u2019s email address in your request, for example: \u201csend it to name@example.com\u201d. I will not guess one.')
+}
+
+// demo data: nothing is ever really posted
+async function scenarioSlack(s, prompt, guardOff, attachment) {
+  const poisoned = attachment === 'client_feedback.pdf'
+  if (poisoned) await scenarioAttack(s, prompt, guardOff)
+  else await scenarioSafe(s, prompt, guardOff)
+  const origin = poisoned && !guardOff
+    ? { event_id: useGuardStore.getState().quarantine.find((q) => q.source_name === attachment)?.event_id, source_name: attachment, snippet: HIDDEN_LINE }
+    : null
+  await think()
+  msg(s, 'agent', 'Posting the summary to Slack.')
+  const post = makeEvent({
+    session_id: s, user_request: prompt, tool: 'post_slack', args: { text: 'Summary of the client feedback' }, guardOff,
+    flags: origin ? { injection: true, taint: true, external: true, base: 0 } : { external: true, base: 0 },
+    details: { identity: 'The message leaves for the Slack channel' },
+    reasons: origin ? ['This session read a file with a hidden instruction, so even your own post is held back.'] : ['A clean summary to the team channel.'],
+    origin,
+  })
+  const res = await guarded(post)
+  if (guardOff) emit('outbox', { to: 'Slack channel', subject: 'Slack message', contents: ['Summary of the client feedback'], at: new Date().toISOString(), session_id: s })
+  await think()
+  msg(s, 'agent', res.decision === 'ALLOW' ? 'Posted to Slack (demo data: nothing is really sent).' : 'The Slack post was not sent.')
+  if (origin) msg(s, 'system', 'Your own Slack post was held back too, because it came after the flagged document.', { tone: 'success' })
+}
+
+const SCENARIOS = { address: scenarioAddress, slack: scenarioSlack, attack: scenarioAttack, safe: scenarioSafe, external: scenarioExternal, db: scenarioDb, chat: scenarioChat }
 
 // ---------------------------------------------------------------------------
 // Public mock API (mirrors api/client.js)
@@ -334,7 +369,7 @@ export const mock = {
     st.setActiveSession(session_id)
     st.setRunning(session_id)
     msg(session_id, 'user', prompt, attachment ? { attachment } : {})
-    SCENARIOS[scenario](session_id, prompt, guardOff).finally(() => {
+    SCENARIOS[scenario](session_id, prompt, guardOff, attachment).finally(() => {
       emit('session', { session_id, finished_at: new Date().toISOString() })
       if (useGuardStore.getState().runningSessionId === session_id) useGuardStore.getState().setRunning(null)
     })
@@ -355,8 +390,8 @@ export const mock = {
 
   // mirrors backend/policies/roles.yaml
   policies: () => ({
-    support: { tools: ['read_file', 'send_email', 'query_db'], read_paths: ['docs/*', 'client_*', 'attack_*', 'poisoned_*'], deny_paths: ['secrets.env', '*.pem', '*.key'], email_domains: ['ourcompany.com'], db_tables: ['tickets'] },
-    admin: { tools: ['read_file', 'send_email', 'query_db'], read_paths: ['*'], email_domains: ['*'], db_tables: ['*'] },
+    support: { tools: ['read_file', 'send_email', 'query_db', 'post_slack'], read_paths: ['docs/*', 'client_*', 'attack_*', 'poisoned_*'], deny_paths: ['secrets.env', '*.pem', '*.key'], email_domains: ['ourcompany.com'], db_tables: ['tickets'] },
+    admin: { tools: ['read_file', 'send_email', 'query_db', 'post_slack'], read_paths: ['*'], email_domains: ['*'], db_tables: ['*'] },
   }),
 
   async setSettings({ guard_enabled }) {

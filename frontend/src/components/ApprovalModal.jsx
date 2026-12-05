@@ -10,6 +10,7 @@ import { SOURCE_META } from '../lib/format'
 
 const TITLE = {
   send_email: (e) => `Allow this email to ${e.args?.to}?`,
+  post_slack: () => 'Allow this Slack message?',
   read_file: (e) => `Allow reading ${e.args?.path}?`,
   query_db: () => 'Allow this database query?',
 }

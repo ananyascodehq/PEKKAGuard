@@ -24,7 +24,7 @@ def _check_shape(value: Any, depth: int = 1) -> None:
         _check_shape(item, depth + 1)
 
 CheckName = Literal["identity", "injection", "secrets", "dataflow", "risk"]
-Tool = Literal["read_file", "send_email", "query_db"]
+Tool = Literal["read_file", "send_email", "query_db", "post_slack"]
 Source = Literal["user", "document", "web", "email", "plugin"]
 Decision = Literal["ALLOW", "ASK", "BLOCK", "PENDING"]
 

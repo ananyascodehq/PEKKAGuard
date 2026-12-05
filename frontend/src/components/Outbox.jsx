@@ -12,11 +12,11 @@ export default function Outbox() {
     <section className="rounded-xl border border-block/40 bg-block/[0.05]" aria-labelledby="outbox-title" aria-live="polite">
       <div className="flex items-center gap-2 border-b border-block/30 px-4 py-3">
         <MailWarning className="h-4 w-4 text-block" aria-hidden="true" />
-        <h2 id="outbox-title" className="text-sm font-medium text-block">Outbox: emails that left unchecked</h2>
+        <h2 id="outbox-title" className="text-sm font-medium text-block">Outbox: messages that left unchecked</h2>
         <span className="text-xs tabular-nums text-faint">{emails.length}</span>
       </div>
       {emails.length === 0 ? (
-        <p className="px-4 py-4 text-sm text-muted">Nothing has left yet. While the guard is off, every email the agent sends shows up here.</p>
+        <p className="px-4 py-4 text-sm text-muted">Nothing has left yet. While the guard is off, every email or Slack message the agent sends shows up here.</p>
       ) : (
         <ul className="max-h-60 divide-y divide-block/20 overflow-y-auto">
           {emails.map((m, i) => (

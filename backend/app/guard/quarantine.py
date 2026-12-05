@@ -10,6 +10,9 @@ from ..models import Origin, QuarantineEntry
 
 QUARANTINE_POINTS = 40
 EMAIL = re.compile(r"[\w.+-]{1,64}@([\w-]{1,63}(?:\.[\w-]{1,63}){1,8})")
+# anyone can open an address here: remember the one address, not the whole provider
+PUBLIC_MAIL = {"gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com",
+               "icloud.com", "proton.me", "protonmail.com"}
 
 
 def _internal() -> set[str]:
@@ -20,6 +23,11 @@ def domain_key(domain: str) -> str:
     return f"domain:{domain.lower()}"
 
 
+def recipient_key(address: str) -> str:
+    domain = address.rsplit("@", 1)[-1].lower()
+    return f"address:{address.lower()}" if domain in PUBLIC_MAIL else domain_key(domain)
+
+
 def add_source(sha256: str, source_name: str, event_id: str, snippet: str | None,
                techniques: str) -> list[QuarantineEntry]:
     """Quarantine a flagged document and the external domains its instruction names.
@@ -27,8 +35,10 @@ def add_source(sha256: str, source_name: str, event_id: str, snippet: str | None
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     reason = f"Flagged ({techniques.replace(',', ' + ') or 'injection'})"
     rows = [(sha256, source_name, now, reason, event_id, snippet)]
-    for domain in sorted({m.group(1).lower() for m in EMAIL.finditer(snippet or "")} - _internal()):
-        rows.append((domain_key(domain), domain, now, f"Named in hidden instruction in {source_name}",
+    named = {recipient_key(m.group().rstrip(".")) for m in EMAIL.finditer(snippet or "")
+             if m.group(1).lower() not in _internal()}
+    for key in sorted(named):
+        rows.append((key, key.split(":", 1)[1], now, f"Named in hidden instruction in {source_name}",
                      event_id, snippet))
     added = []
     with db() as c:
@@ -51,7 +61,7 @@ def origin_of(entry: dict) -> Origin | None:
     if not entry.get("event_id"):
         return None
     return Origin(event_id=entry["event_id"], source_name=entry["source_name"] if not
-                  entry["hash"].startswith("domain:") else entry["reason"].rsplit(" in ", 1)[-1],
+                  entry["hash"].startswith(("domain:", "address:")) else entry["reason"].rsplit(" in ", 1)[-1],
                   snippet=entry.get("snippet") or "")
 
 

@@ -402,7 +402,7 @@ function TimelineEvent({ e, open, onToggle }) {
         <div className="mt-3 space-y-3 border-t border-line/70 pt-3">
           <RiskMeter risk={e.risk} />
           {e.origin && <OriginProof origin={e.origin} />}
-          {e.damage_preview && <DamagePreview damage={e.damage_preview} leaked={e.guard_off && e.tool === 'send_email'} />}
+          {e.damage_preview && <DamagePreview damage={e.damage_preview} leaked={e.guard_off && ['send_email', 'post_slack'].includes(e.tool)} />}
           <CheckBreakdown checks={e.checks} guardOff={e.guard_off} />
         </div>
       )}

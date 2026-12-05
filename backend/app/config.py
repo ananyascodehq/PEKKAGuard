@@ -19,6 +19,15 @@ class Settings(BaseSettings):
     dev_routes_enabled: bool = False
     audit_key: str = ""  # seals the audit chain; empty = kept in <db_path>.key
 
+    # real delivery (tools/delivery.py): everything stays in sandbox/outbox unless switched on
+    real_delivery: bool = False
+    real_recipients: str = ""      # the only addresses email can really reach
+    smtp_user: str = ""
+    smtp_app_password: str = ""
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 465
+    slack_webhook_url: str = ""
+
     max_body_bytes: int = 256_000
     query_timeout_seconds: float = 2.0
     llm_total_timeout_seconds: float = 20.0  # all parts of one document
