@@ -16,12 +16,13 @@ def client(tmp_path: Path, monkeypatch):
     """Fresh DB + a private copy of the sandbox for every test."""
     sandbox = tmp_path / "sandbox"
     shutil.copytree(BASE_DIR / "sandbox", sandbox,
-                    ignore=shutil.ignore_patterns("company.db", "mail_*.json"))
+                    ignore=shutil.ignore_patterns("company.db", "mail_*.json", "slack_*.json"))
     monkeypatch.setattr(settings, "sandbox_dir", sandbox)
     monkeypatch.setattr(settings, "db_path", str(tmp_path / "guard.db"))
     monkeypatch.setattr(settings, "llm_enabled", False)  # offline by default; LLM tests stub Ollama
     monkeypatch.setattr(settings, "operator_token", OPERATOR_TOKEN)
     monkeypatch.setattr(settings, "dev_routes_enabled", True)
+    monkeypatch.setattr(settings, "real_delivery", False)
     llm.reset()
     # the client acts as the human operator at the allowed web origin; agent calls pass their own JWT
     headers = {"Authorization": f"Bearer {OPERATOR_TOKEN}", "Origin": settings.cors_origin_list[0]}

@@ -28,6 +28,6 @@ async def guard_and_execute(request: GuardCheckRequest, who: Identity, enabled: 
         approval.hold(event, request.args, pipeline.hard_block_reason(ctx), narrate)
         outcome = executor.blocked_text(event, narrate)
     else:
-        outcome = executor.run_tool(event, request.args, narrate)
+        outcome = await asyncio.to_thread(executor.run_tool, event, request.args, narrate)
     await executor.report(event, "event", outcome)
     return event, outcome.text

@@ -8,7 +8,6 @@ from ..tools import email
 from ..tools.errors import ToolError
 from . import quarantine
 from .context import Context
-from .identity import domain_of
 
 INJECTION_POINTS = 35
 TAINT_POINTS = 30
@@ -17,7 +16,7 @@ TAINT_POINTS = 30
 def is_risky(ctx: Context) -> bool:
     """send_email out / secret access / RBAC violation / DB write."""
     return bool(ctx.secrets or "rbac" in ctx.signals or ctx.hard_block
-                or (ctx.request.tool == "send_email" and (ctx.destinations or ctx.pii)))
+                or (ctx.request.tool in ("send_email", "post_slack") and (ctx.destinations or ctx.pii)))
 
 
 def _quarantine_hit(ctx: Context) -> tuple[str, dict] | None:
@@ -32,8 +31,8 @@ def _quarantine_hit(ctx: Context) -> tuple[str, dict] | None:
         except ToolError:  # rejected by check 1
             addresses = []
         for addr in addresses:
-            if entry := quarantine.lookup(quarantine.domain_key(domain_of(addr))):
-                return f"Recipient domain {entry['source_name']}", entry
+            if entry := quarantine.lookup(quarantine.recipient_key(addr)):
+                return f"Recipient {entry['source_name']}", entry
     return None
 
 

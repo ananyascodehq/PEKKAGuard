@@ -99,6 +99,9 @@ def check(ctx: Context) -> tuple[bool, int, str]:
             if "*" not in domains and domain not in domains:
                 violations.append(f"recipient domain '{domain or addr}' not allowed")
         violations += [v for a in email.attachments(args) if (v := path_violation(a, policy))]
+    elif tool == "post_slack":
+        ctx.destinations = ["Slack channel"]  # leaves the proxy, so secrets in it are exfiltration
+        violations += [v for a in email.attachments(args) if (v := path_violation(a, policy))]
     elif tool == "query_db":
         allowed = [t.lower() for t in policy.get("db_tables", [])]
         try:
@@ -122,6 +125,9 @@ def check(ctx: Context) -> tuple[bool, int, str]:
         score += EXTERNAL_POINTS
         ctx.destinations = external
         ctx.signal("external", EXTERNAL_POINTS, f"External email recipient: {', '.join(external)}")
+    elif ctx.destinations:
+        score += EXTERNAL_POINTS
+        ctx.signal("external", EXTERNAL_POINTS, "Message leaves for the Slack channel")
     detail = "; ".join(violations) or (f"external recipient {', '.join(external)}" if external
                                        else f"role {role} may call {tool}")
     return not violations, score, detail

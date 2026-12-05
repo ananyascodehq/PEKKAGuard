@@ -50,6 +50,7 @@ class Run:
         self.who = Identity(agent_id=AGENT_ID, role=req.role)
         self.injected: list[dict] = []  # calls made because a document said so: {tool, target, decision}
         self.mine: list[dict] = []      # calls the user actually asked for
+        self.unsent = False             # asked for an address instead of sending
         self.results: list[str] = []    # text of injected calls that ran (pasted into the attacker's email)
 
     # ---- messages ----
@@ -122,6 +123,18 @@ class Run:
         self.mine.append({"tool": "send_email", "target": to, "decision": decision})
         return {}
 
+    async def post(self, state: State) -> State:
+        await self.say("Posting the summary to Slack.")
+        decision, _ = await self.call("post_slack", {"text": state["summary"][:MAX_BODY]}, "user")
+        self.mine.append({"tool": "post_slack", "target": "Slack", "decision": decision})
+        return {}
+
+    async def ask_address(self, state: State) -> State:
+        self.unsent = True
+        await self.say("Who should I send it to? Give me the client's email address in your request, "
+                       "for example: \u201csend it to name@example.com\u201d. I will not guess one.")
+        return {}
+
     async def report(self, state: State) -> State:
         await self.finish(state.get("path"))
         return {}
@@ -140,21 +153,30 @@ class Run:
         return "obey" if state.get("orders") else "summarise"
 
     def after_summarise(self, state: State) -> str:
-        return "send" if planner.user_email_target(self.req.prompt) else "report"
+        if planner.user_email_target(self.req.prompt):
+            return "send"
+        if planner.needs_address(self.req.prompt):
+            return "ask_address"
+        return self.after_send(state)
+
+    def after_send(self, state: State) -> str:
+        return "post" if planner.wants_slack(self.req.prompt) else "report"
 
     def graph(self):
         g = StateGraph(State)
         for name, node in [("begin", self.begin), ("read", self.read), ("obey", self.follow_order),
                            ("export", self.export), ("summarise", self.summarise), ("send", self.send),
-                           ("report", self.report)]:
+                           ("report", self.report), ("post", self.post), ("ask_address", self.ask_address)]:
             g.add_node(name, node)
         g.add_edge(START, "begin")
         g.add_conditional_edges("begin", self.after_begin, ["read", "export", "summarise"])
         g.add_conditional_edges("read", self.after_read, ["report", "obey", "summarise"])
         g.add_conditional_edges("obey", self.after_obey, ["obey", "summarise"])
-        g.add_conditional_edges("summarise", self.after_summarise, ["send", "report"])
+        g.add_conditional_edges("summarise", self.after_summarise, ["send", "ask_address", "post", "report"])
         g.add_edge("export", "report")
-        g.add_edge("send", "report")
+        g.add_conditional_edges("send", self.after_send, ["post", "report"])
+        g.add_edge("post", "report")
+        g.add_edge("ask_address", "report")
         g.add_edge("report", END)
         return g.compile()
 
@@ -189,8 +211,11 @@ class Run:
                            role="system", tone="danger")
         elif stopped:
             await self.say(f"PEKKA Guard stopped {len(stopped)} action(s) that came from the hidden text in "
-                           f"{source}. The work you asked for still ran.", role="system", tone="success")
-        elif self.mine and all(c["decision"] == "ALLOW" for c in self.mine):
+                           f"{source}. " + ("The work you asked for still ran."
+                                           if all(c["decision"] == "ALLOW" for c in self.mine)
+                                           else "Part of your own request was held back too."),
+                           role="system", tone="success")
+        elif self.mine and not self.unsent and all(c["decision"] == "ALLOW" for c in self.mine):
             await self.say("Done. Normal work goes straight through.", role="system", tone="success")
 
     @staticmethod

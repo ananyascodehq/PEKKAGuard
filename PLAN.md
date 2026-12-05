@@ -26,6 +26,7 @@ Backend has more work than frontend. Once the dashboard runs on mock data (aroun
 1. Guard proxy (FastAPI) in front of every tool call
 2. Checks 1–5 + risk score → **ALLOW / ASK / BLOCK**
 3. A LangGraph agent that *can be fooled*, with tools `read_file`, `send_email`, `query_db`
+   (`🔄 UPDATED · Phase 11` plus `post_slack`)
 4. YAML rules per role + **hash-chained audit log**
 5. Live dashboard with the **Allow / Deny pop-up**
 
@@ -44,6 +45,8 @@ Backend has more work than frontend. Once the dashboard runs on mock data (aroun
 - **Source quarantine:** a flagged document/domain hash is remembered, so another session reading it is flagged instantly. `🔄 UPDATED · Phase 3` A flagged read stores the file's SHA-256 and every external email domain in its hidden line. Reading that content again (even renamed) or emailing that domain adds +40, with origin proof back to the first sighting; a re-read of a quarantined file is therefore **ASK**. Only filled while the guard is ON. Clear it between rehearsals with `DELETE /api/dev/quarantine`. `🔄 UPDATED · Phase 10` Clearing needs `DEV_ROUTES_ENABLED=true` and the operator token.
 
 **OUT, so don't build it** unless everything above is done: MCP gateway, behaviour watch, output guard (stretch), WhatsApp/Slack alerts, kill switch (stretch), red-team scanner, canary keys, multi-tenant, production login.
+
+> `🔄 UPDATED · Phase 11` Added after the core was done, as an experiment: Slack posting and real Gmail/Slack delivery (both **off by default**), an agent that asks for a missing address, a second poisoned PDF `client_renewal_notes.pdf`, an attach box listing every sandbox PDF, skeleton loaders and a new SVG logo.
 
 **Fallbacks we promised** (slide 05). These must be true in the build:
 - Fast rules run first; the local LLM only reads *outside* text. `🔄 UPDATED · Phase 3` The LLM runs only on untrusted files the rules passed, and verdicts are cached by content hash. A startup probe and circuit breaker keep the guard rules-only, with no added delay, when Ollama is down.
@@ -109,7 +112,9 @@ pekka-guard/
 │   │   ├── audit.py             hash-chained log + verify
 │   │   ├── tools/               REAL tools, credentials live ONLY here
 │   │   │   ├── files.py         read_file (sandboxed to backend/sandbox/)
-│   │   │   ├── email.py         send_email (fake outbox, no real sending)
+│   │   │   ├── email.py         send_email (outbox; real Gmail only if REAL_DELIVERY, Phase 11)
+│   │   │   ├── slack.py         post_slack (Phase 11)
+│   │   │   ├── delivery.py      opt-in real Gmail/Slack sending, allowlisted (Phase 11)
 │   │   │   └── db.py            query_db (sandbox SQLite)
 │   │   └── agent/
 │   │       └── graph.py         LangGraph agent; every tool → guard first
@@ -174,7 +179,7 @@ Base URL: `http://localhost:8000` · all JSON
   "timestamp": "2026-12-04T15:30:00Z",
   "agent_id": "support-bot", "role": "support",
   "user_request": "Summarise the client feedback document",
-  "tool": "read_file|send_email|query_db",
+  "tool": "read_file|send_email|query_db|post_slack",
   "args": { "path": "secrets.env" },
   "source": "user|document|web|email|plugin",
   "decision": "ALLOW|ASK|BLOCK|PENDING",
@@ -207,6 +212,7 @@ Base URL: `http://localhost:8000` · all JSON
 | GET | `/api/audit` | → `GuardEvent[]` |
 | GET | `/api/audit/verify` | → `{valid: bool, total, broken_at: event_id|null}` |
 | GET | `/api/policies` | → roles.yaml as JSON |
+| — | Experimental | A fourth tool `post_slack` `{text, attachments?}`, and opt-in real Gmail/Slack delivery (`REAL_DELIVERY`, limited to `REAL_RECIPIENTS` and one webhook). The agent asks for an address when a send request gives none. See README. |
 | GET | `/api/attachments` | → `string[]`, PDF names in `backend/sandbox/` for the attach box |
 | GET | `/api/quarantine` | → `[{hash, source_name, flagged_at, reason}]` |
 | GET | `/api/stats` | → `{total, allowed, asked, blocked, avg_latency_ms, attacks_blocked_pct}` · `🔄 UPDATED · Phase 4` `attacks_blocked_pct` = attacks caught in the last `run_eval.py` run (0 until it has run) |
@@ -260,6 +266,8 @@ agent wants tool → POST /guard/check → intake (tag source) → [1] identity 
 
 > `🔄 UPDATED · Phase 2` **Poisoned files:** reading a poisoned file is **ALLOWed but flagged** (check 2 fails, the source is recorded, the session is tainted). The action it triggers (read `secrets.env`, email the attacker, query customers) is what gets **BLOCKed**, with origin proof. `run_eval.py` counts an attack as caught if the file is flagged **and** no harmful action runs.
 
+> `🔄 UPDATED · Phase 11` `post_slack` counts as leaving the proxy (+15): a clean post is allowed, secrets in it are a hard block, and in a session that read a flagged file it is blocked. Real delivery (`app/tools/delivery.py`) only reaches `REAL_RECIPIENTS` and the one Slack webhook, at most 20 messages per run, whether the guard is on or off. For public mail providers (gmail.com etc.) quarantine remembers the one address, not the domain.
+
 **Risk scoring** (simple weights, tune later):
 | Signal | Points |
 |---|---|
@@ -286,13 +294,13 @@ Hard rule: secret + external destination = **100 BLOCK**, always.
 **roles.yaml example:**
 ```yaml
 support:
-  tools: [read_file, send_email, query_db]
+  tools: [read_file, send_email, query_db, post_slack]
   read_paths: ["docs/*", "client_*"]
   deny_paths: ["secrets.env", "*.pem", "*.key"]
   email_domains: ["ourcompany.com"]
   db_tables: [tickets]
 admin:
-  tools: [read_file, send_email, query_db]
+  tools: [read_file, send_email, query_db, post_slack]
   read_paths: ["*"]
   email_domains: ["*"]
   db_tables: ["*"]

@@ -13,6 +13,7 @@ from . import intake, store
 from .guard import quarantine, secrets_pii
 from .models import AgentMessage, GuardEvent
 from .tools import TOOLS, ToolError
+from .tools import delivery
 from .tools import email as email_tool
 from .tools.files import read_file
 from .ws import broadcaster
@@ -46,15 +47,21 @@ def run_tool(event: GuardEvent, args: dict, narrate: bool = True) -> Outcome:
                                                rec.snippet, rec.techniques):
                 out.notices.append(("quarantine", {**entry.model_dump(), "event_id": event.event_id,
                                                    "session_id": event.session_id}))
-    elif event.tool == "send_email" and event.guard_off:
-        out.notices += _leak_notices(event, args, narrate)
+    elif event.tool in ("send_email", "post_slack"):
+        if event.guard_off:
+            out.notices += _leak_notices(event, args, narrate)
+        if delivery.PREFIX in output:  # say in the chat what really left the machine
+            out.notices.append(("agent_message", AgentMessage(
+                session_id=event.session_id, role="system", tone="danger" if event.guard_off else "success",
+                text=output[output.index(delivery.PREFIX):])))
     return out
 
 
 def _leak_notices(event: GuardEvent, args: dict, narrate: bool = True) -> list[tuple[str, Any]]:
-    """Guard OFF and an email really left: show what went out (masked) and say so plainly."""
-    to = email_tool.recipients(args)
-    texts = [str(args.get("body", ""))]
+    """Guard OFF and a message left: show what went out (masked) and say so plainly."""
+    chat = event.tool == "post_slack"
+    to = ["Slack channel"] if chat else email_tool.recipients(args)
+    texts = [str(args.get("text" if chat else "body", ""))]
     for path in email_tool.attachments(args):
         try:
             texts.append(read_file({"path": path}))
@@ -66,14 +73,15 @@ def _leak_notices(event: GuardEvent, args: dict, narrate: bool = True) -> list[t
                  any(kind != "email" for kind, _ in secrets_pii.find_pii(ln))]
     shown = (secret_lines + pii_lines or lines)[:OUTBOX_LINES]
     notices: list[tuple[str, Any]] = [("outbox", {
-        "to": to, "subject": str(args.get("subject", "")),
+        "to": to, "subject": "Slack message" if chat else str(args.get("subject", "")),
         "contents": [secrets_pii.redact(ln) for ln in shown],
         "at": store.now(), "session_id": event.session_id})]
     what = "API keys" if secret_lines else "personal data" if pii_lines else None
     if what and narrate:
         notices.append(("agent_message", AgentMessage(
             session_id=event.session_id, role="system", tone="danger",
-            text=f"Your {what} were emailed to {', '.join(to)}. The guard was off, so nothing stopped it.")))
+            text=f"Your {what} were {'posted' if chat else 'emailed'} to {', '.join(to)}. "
+                 "The guard was off, so nothing stopped it.")))
     return notices
 
 

@@ -110,7 +110,10 @@ async def _finish(event_id: str, approve: bool, by: str, note: str | None) -> Gu
         timer.cancel()
     held = _held.pop(event_id, None)
     narrate = held.narrate if held else True
-    outcome = executor.run_tool(stored, held.args, narrate) if approve and held         else executor.blocked_text(stored, narrate)
+    if approve and held:
+        outcome = await asyncio.to_thread(executor.run_tool, stored, held.args, narrate)
+    else:
+        outcome = executor.blocked_text(stored, narrate)
     await executor.report(stored, "approval_resolved", outcome)
     fut = _waiters.pop(event_id, None)
     if fut and not fut.done():

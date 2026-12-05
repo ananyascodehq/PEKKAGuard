@@ -12,6 +12,7 @@ from .db import init_db
 from .limits import BodySizeLimit
 from .guard import llm, secrets_pii
 from .tools import db as company_db
+from .tools import delivery
 from .routers import agent, approvals, auth, dev, events, guard, misc, report
 from .ws import broadcaster
 
@@ -26,6 +27,7 @@ async def lifespan(_: FastAPI):
         print(f"PEKKA Guard: operator token for this run (set OPERATOR_TOKEN to keep one): "
               f"{settings.operator_token}", flush=True)
     company_db.seed()
+    print(f"PEKKA Guard: {delivery.status()}", flush=True)
     secrets_pii.find_secrets("warmup_token=abcdef123456")  # load detect-secrets plugins now, not on the first call
     print(f"PEKKA Guard: local LLM {'ready' if llm.probe() else 'unavailable, rules only'}")
     yield

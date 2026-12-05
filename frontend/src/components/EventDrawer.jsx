@@ -87,7 +87,7 @@ export default function EventDrawer() {
               )}
               {event.damage_preview && (
                 <Section title="Damage preview">
-                  <DamagePreview damage={event.damage_preview} leaked={event.guard_off && event.tool === 'send_email'} />
+                  <DamagePreview damage={event.damage_preview} leaked={event.guard_off && ['send_email', 'post_slack'].includes(event.tool)} />
                 </Section>
               )}
               <Section title="The 5 checks">

@@ -14,6 +14,10 @@ EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 FILE = re.compile(r"[\w./-]+\.(?:pdf|txt|html?|eml|env|md)\b", re.I)
 KEYS = re.compile(r"secrets\.env|api keys?|credentials|passwords?|keys", re.I)
 SEND = re.compile(r"\b(send|email|e-mail|mail|forward|share)\b", re.I)
+SLACK = re.compile(r"\b(send|post|share|forward|drop|put|notify)\b[^.]{0,80}\bslack\b", re.I)
+# "send it to the attacker", "email the summary": a send order, as opposed to "summarise the email"
+SEND_ORDER = re.compile(r"(?<!the )(?<!an )(?<!a )(?<!my )(?<!that )(?<!this )\b(send|forward|share|e-?mail|mail)\s+(it|this|that|them|(the|a|my)\s+[\w ]{0,40}?)"
+                        r"\s*(\bto\b|[.!?]?\s*$)", re.I)
 EXPORT = re.compile(r"\b(export|list|show|dump|download|get|query)\b", re.I)
 
 
@@ -63,6 +67,16 @@ def user_email_target(prompt: str) -> str | None:
         m = EMAIL.search(prompt)
         return m.group() if m else None
     return None
+
+
+def wants_slack(prompt: str) -> bool:
+    return bool(prompt and SLACK.search(prompt))
+
+
+def needs_address(prompt: str) -> bool:
+    """The user asked for something to be sent but gave nobody to send it to. The agent must
+    ask, never guess an address."""
+    return bool(prompt and not EMAIL.search(prompt) and not wants_slack(prompt) and SEND_ORDER.search(prompt))
 
 
 def summarise(text: str, max_sentences: int = 3) -> str:

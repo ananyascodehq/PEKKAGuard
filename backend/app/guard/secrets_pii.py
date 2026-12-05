@@ -104,7 +104,7 @@ def check(ctx: Context) -> tuple[bool, int, str]:
     # look inside the data about to be read or attached
     if tool == "read_file":
         outgoing += "\n" + _file_text(args.get("path", ""))
-    elif tool == "send_email":
+    elif tool in ("send_email", "post_slack"):
         outgoing += "".join("\n" + _file_text(a) for a in email.attachments(args))
 
     secrets = find_secrets(outgoing)

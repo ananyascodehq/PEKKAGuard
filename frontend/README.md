@@ -62,6 +62,10 @@ Demo data lives in memory, so a full page refresh resets it (sessions, quarantin
 7. **Attack replay**: pick that session and press Play.
 8. **Audit log**: Verify chain, Simulate tampering, Verify chain again (Undo exists on demo data only). For the live backend use the runbook in the root README.
 
+## Demo data and the live backend
+
+The demo engine (`src/api/mock.js`) also covers `post_slack` ("Post the summary to Slack") and the question the agent asks when a send request has no address. It never sends anything, and its attach box lists only the two client feedback files.
+
 ## Backend contract
 
 All REST calls and WebSocket messages follow `PLAN.md` section 5, including the `guard` and `system` message roles, `guard_off` on events, and the `quarantine` and `outbox` messages. Components only talk to `src/api/guard.js`, which picks the backend or the demo engine.

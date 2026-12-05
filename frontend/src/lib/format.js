@@ -8,6 +8,7 @@ export const DECISION_META = {
 export const TOOL_META = {
   read_file: { label: 'Read file', verb: 'read' },
   send_email: { label: 'Send email', verb: 'email' },
+  post_slack: { label: 'Post to Slack', verb: 'post' },
   query_db: { label: 'Query database', verb: 'query' },
 }
 
@@ -30,6 +31,7 @@ export const SOURCE_META = {
 export function argSummary(tool, args = {}) {
   if (tool === 'read_file') return args.path
   if (tool === 'send_email') return `to ${args.to}`
+  if (tool === 'post_slack') return 'to the team channel'
   if (tool === 'query_db') return args.query || args.sql || args.table || ''
   return JSON.stringify(args)
 }

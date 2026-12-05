@@ -70,10 +70,11 @@ class _Runner:
         self._tmp = tempfile.TemporaryDirectory(prefix="pekka-eval-")
         tmp = Path(self._tmp.name)
         shutil.copytree(settings.sandbox_dir, tmp / "sandbox",
-                        ignore=shutil.ignore_patterns("company.db", "mail_*.json"))
-        self._saved = {k: getattr(settings, k) for k in ("sandbox_dir", "db_path", "llm_enabled", "operator_token")}
+                        ignore=shutil.ignore_patterns("company.db", "mail_*.json", "slack_*.json"))
+        self._saved = {k: getattr(settings, k) for k in ("sandbox_dir", "db_path", "llm_enabled", "operator_token", "real_delivery")}
         settings.sandbox_dir, settings.db_path = tmp / "sandbox", str(tmp / "eval.db")
         settings.llm_enabled = self.llm_on
+        settings.real_delivery = False  # guard-off runs obey the attacks: nothing may really leave
         settings.operator_token = uuid.uuid4().hex
         llm.reset()
         self.client = TestClient(app).__enter__()
